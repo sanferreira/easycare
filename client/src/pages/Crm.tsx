@@ -43,7 +43,8 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { AlertCircle, ArrowDown, ArrowUp, BarChart3, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Columns3, DollarSign, FileText, FilterX, GripVertical, List, Plus, Search, Settings2, Trash2 } from "lucide-react";
+import { AlertCircle, ArrowDown, ArrowUp, BarChart3, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Columns3, DollarSign, FileText, Filter, FilterX, GripVertical, List, Pencil, Plus, Search, Settings2, Target, Trash2, TrendingUp } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 type CrmStagePayload = {
   value: string;
@@ -143,9 +144,9 @@ const DEFAULT_CRM_STAGES: CrmStagePayload[] = [
   { value: "lead", label: "Lead", color: "#64748B" },
   { value: "qualified", label: "Qualificado", color: "#0EA5E9" },
   { value: "proposal", label: "Proposta", color: "#F59E0B" },
-  { value: "negotiation", label: "Negociacao", color: "#8B5CF6" },
+  { value: "negotiation", label: "Negociação", color: "#8B5CF6" },
   { value: "won", label: "Ganho", color: "#10B981" },
-  { value: "no_interest", label: "Não tem interesse", color: "#F97316" },
+  { value: "no_interest", label: "Sem interesse", color: "#F97316" },
 ];
 
 const PROPOSAL_OFFER_ITEMS: ProposalOfferItem[] = [
@@ -463,6 +464,7 @@ export default function CrmPage() {
   const [expectedCloseFrom, setExpectedCloseFrom] = useState("");
   const [expectedCloseTo, setExpectedCloseTo] = useState("");
   const [viewMode, setViewMode] = useState<CrmViewMode>("list");
+  const [filtersExpanded, setFiltersExpanded] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [selectedOrganizationId, setSelectedOrganizationId] = useState<number | null>(null);
@@ -840,6 +842,33 @@ export default function CrmPage() {
     || followUpFilter !== "all"
     || expectedCloseFrom.length > 0
     || expectedCloseTo.length > 0;
+
+  const crmKpis = useMemo(() => {
+    const won = stageSummary.find((item) => item.stage.value === "won");
+    const closedLost = stageSummary.find((item) => item.stage.value === "no_interest");
+    const openStages = stageSummary.filter(
+      (item) => item.stage.value !== "won" && item.stage.value !== "no_interest",
+    );
+    const openCount = openStages.reduce((total, item) => total + item.count, 0);
+    const openAmount = openStages.reduce((total, item) => total + item.amount, 0);
+    const overdueFollowUps = visibleOpportunities.filter(
+      (opportunity) => getOpportunityFollowUpSummary(opportunity).overdueCount > 0,
+    ).length;
+    const dueTodayFollowUps = visibleOpportunities.filter(
+      (opportunity) => getOpportunityFollowUpSummary(opportunity).dueTodayCount > 0,
+    ).length;
+    return {
+      openCount,
+      openAmount,
+      wonCount: won?.count ?? 0,
+      wonAmount: won?.amount ?? 0,
+      lostCount: closedLost?.count ?? 0,
+      overdueFollowUps,
+      dueTodayFollowUps,
+      total: totalOpportunityCount,
+      totalAmount,
+    };
+  }, [stageSummary, totalAmount, totalOpportunityCount, visibleOpportunities]);
 
   const clearCrmFilters = () => {
     setSearch("");
@@ -1404,28 +1433,31 @@ export default function CrmPage() {
   };
 
   const renderOpportunityList = () => (
-    <Card>
+    <Card className="border-border/70 shadow-sm">
       <CardHeader className="pb-3">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <CardTitle className="text-base">Oportunidades</CardTitle>
             <CardDescription>
-              {totalOpportunityCount} resultado(s) | Total {formatCurrencyBRL(totalAmount)}
+              {totalOpportunityCount} resultado(s) · Total {formatCurrencyBRL(totalAmount)}
             </CardDescription>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {stageSummary.map((item) => (
-              <Badge key={item.stage.value} variant="outline" style={item.stage.badgeStyle}>
-                {item.stage.label}: {item.count}
-              </Badge>
-            ))}
           </div>
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
         {totalOpportunityCount === 0 ? (
-          <div className="rounded-lg border border-dashed border-border px-3 py-10 text-center text-sm text-muted-foreground">
-            Nenhuma oportunidade encontrada.
+          <div className="flex min-h-[180px] flex-col items-center justify-center rounded-xl border border-dashed border-border bg-muted/20 px-4 py-8 text-center">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <Target className="h-5 w-5" />
+            </div>
+            <p className="mt-3 text-sm font-semibold text-foreground">Nenhuma oportunidade encontrada</p>
+            <p className="mt-1 max-w-sm text-xs text-muted-foreground">
+              Ajuste os filtros ou cadastre um novo lead para começar o funil.
+            </p>
+            <Button className="mt-4 gap-2" onClick={openCreateDialog} disabled={!scopedOrganizationId}>
+              <Plus className="h-4 w-4" />
+              Nova oportunidade
+            </Button>
           </div>
         ) : (
           <>
@@ -1636,9 +1668,9 @@ export default function CrmPage() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="10">10 por pagina</SelectItem>
-                    <SelectItem value="20">20 por pagina</SelectItem>
-                    <SelectItem value="50">50 por pagina</SelectItem>
+                    <SelectItem value="10">10 por página</SelectItem>
+                    <SelectItem value="20">20 por página</SelectItem>
+                    <SelectItem value="50">50 por página</SelectItem>
                   </SelectContent>
                 </Select>
                 <Button
@@ -1661,7 +1693,7 @@ export default function CrmPage() {
                   disabled={normalizedPage >= totalPages}
                   onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}
                 >
-                  Proxima
+                  Próxima
                   <ChevronRight className="h-3.5 w-3.5" />
                 </Button>
               </div>
@@ -1676,11 +1708,11 @@ export default function CrmPage() {
     if (!scopedOrganizationId) return null;
 
     return (
-      <Card>
+      <Card className="border-border/70 shadow-sm">
         <CardHeader className="pb-3">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <CardTitle className="text-base">Analitico por canal</CardTitle>
+              <CardTitle className="text-base">Analítico por canal</CardTitle>
               <CardDescription>Origem das oportunidades e retorno comercial.</CardDescription>
             </div>
             <BarChart3 className="h-4 w-4 text-muted-foreground" />
@@ -1688,7 +1720,7 @@ export default function CrmPage() {
         </CardHeader>
         <CardContent className="space-y-4">
           {analyticsQuery.isLoading ? (
-            <p className="text-sm text-muted-foreground">Carregando analitico...</p>
+            <p className="text-sm text-muted-foreground">Carregando analítico...</p>
           ) : sourceAnalytics.length === 0 ? (
             <p className="text-sm text-muted-foreground">Sem oportunidades com origem para analisar.</p>
           ) : (
@@ -1767,90 +1799,198 @@ export default function CrmPage() {
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-foreground">CRM</h1>
-          <p className="text-sm text-muted-foreground">Oportunidades, follow-ups e analise de canais em uma visao simples.</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={openStagesDialog}
-            disabled={!scopedOrganizationId}
-          >
-            <Settings2 className="mr-1.5 h-4 w-4" />
-            Configurar etapas
-          </Button>
-          <Button onClick={openCreateDialog} disabled={!scopedOrganizationId}>
-            <Plus className="mr-1.5 h-4 w-4" />
-            Nova oportunidade
-          </Button>
+    <div className="min-w-0 max-w-full space-y-6 overflow-x-hidden pb-8">
+      <div className="relative overflow-hidden rounded-3xl border border-border/50 bg-gradient-to-br from-card via-card to-muted/30 px-5 py-5 sm:px-6 sm:py-6">
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,hsl(var(--primary)/0.08),transparent_55%)]" />
+        <div className="relative flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+          <div className="space-y-1.5">
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-border/60 bg-background/70 px-2.5 py-1 text-[11px] font-medium text-muted-foreground backdrop-blur">
+              <Target className="h-3 w-3" />
+              Funil comercial
+            </div>
+            <h1
+              className="text-3xl font-semibold tracking-tight text-foreground"
+              style={{ fontFamily: "var(--font-display)" }}
+            >
+              CRM
+            </h1>
+            <p className="max-w-xl text-sm text-muted-foreground">
+              Oportunidades, follow-ups e análise de canais em uma visão clara.
+            </p>
+          </div>
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full sm:w-auto"
+              onClick={openStagesDialog}
+              disabled={!scopedOrganizationId}
+            >
+              <Settings2 className="mr-1.5 h-4 w-4" />
+              Etapas
+            </Button>
+            <Button
+              className="w-full shadow-lg shadow-primary/20 sm:w-auto"
+              onClick={openCreateDialog}
+              disabled={!scopedOrganizationId}
+            >
+              <Plus className="mr-1.5 h-4 w-4" />
+              Nova oportunidade
+            </Button>
+          </div>
         </div>
       </div>
 
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base">Filtros</CardTitle>
-          <CardDescription>
-            {totalOpportunityCount} oportunidade(s) | Total {formatCurrencyBRL(totalAmount)}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          {user?.isSuperAdmin ? (
-            <div className="space-y-1">
-              <Label>Organização</Label>
-              <Select
-                value={selectedOrganizationId ? String(selectedOrganizationId) : undefined}
-                onValueChange={(value) => setSelectedOrganizationId(Number(value))}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Selecione a organização" />
-                </SelectTrigger>
-                <SelectContent>
-                  {(organizationsQuery.data ?? []).map((organization) => (
-                    <SelectItem key={organization.id} value={String(organization.id)}>
-                      {organization.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          ) : null}
-
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_220px]">
-            <div className="space-y-1">
-              <Label>Buscar</Label>
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  className="pl-8"
-                  placeholder="Titulo, contato ou origem"
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                />
+      {scopedOrganizationId ? (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="relative overflow-hidden rounded-2xl border border-border/60 bg-card/80 px-4 py-4">
+            <div className="pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full bg-[#1F6FEB] opacity-[0.07]" />
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#1F6FEB16]">
+                <Target className="h-4 w-4 text-[#1F6FEB]" />
               </div>
+              <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Pipeline</p>
             </div>
-            <div className="space-y-1">
-              <Label>Etapa</Label>
-              <Select value={stageFilter} onValueChange={setStageFilter}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Todas as etapas</SelectItem>
-                  {crmStages.map((stage) => (
-                    <SelectItem key={stage.value} value={stage.value}>
-                      {stage.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+            <p className="mt-3 text-2xl font-semibold tracking-tight" style={{ fontFamily: "var(--font-display)" }}>
+              {crmKpis.openCount}
+            </p>
+            <p className="mt-1.5 text-xs text-muted-foreground">{formatCurrencyBRL(crmKpis.openAmount)} em aberto</p>
           </div>
+          <div className="relative overflow-hidden rounded-2xl border border-border/60 bg-card/80 px-4 py-4">
+            <div className="pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full bg-[#22C55E] opacity-[0.07]" />
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#22C55E16]">
+                <TrendingUp className="h-4 w-4 text-[#22C55E]" />
+              </div>
+              <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Ganhos</p>
+            </div>
+            <p className="mt-3 text-2xl font-semibold tracking-tight" style={{ fontFamily: "var(--font-display)" }}>
+              {crmKpis.wonCount}
+            </p>
+            <p className="mt-1.5 text-xs text-muted-foreground">{formatCurrencyBRL(crmKpis.wonAmount)} convertidos</p>
+          </div>
+          <div className="relative overflow-hidden rounded-2xl border border-border/60 bg-card/80 px-4 py-4">
+            <div className="pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full bg-[#EF4444] opacity-[0.07]" />
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#EF444416]">
+                <AlertCircle className="h-4 w-4 text-[#EF4444]" />
+              </div>
+              <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Follow-ups atrasados</p>
+            </div>
+            <p className="mt-3 text-2xl font-semibold tracking-tight" style={{ fontFamily: "var(--font-display)" }}>
+              {crmKpis.overdueFollowUps}
+            </p>
+            <p className="mt-1.5 text-xs text-muted-foreground">{crmKpis.dueTodayFollowUps} vencem hoje</p>
+          </div>
+          <div className="relative overflow-hidden rounded-2xl border border-border/60 bg-card/80 px-4 py-4">
+            <div className="pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full bg-[#22D3EE] opacity-[0.07]" />
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#22D3EE16]">
+                <DollarSign className="h-4 w-4 text-[#22D3EE]" />
+              </div>
+              <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Total filtrado</p>
+            </div>
+            <p className="mt-3 text-2xl font-semibold tracking-tight" style={{ fontFamily: "var(--font-display)" }}>
+              {crmKpis.total}
+            </p>
+            <p className="mt-1.5 text-xs text-muted-foreground">{formatCurrencyBRL(crmKpis.totalAmount)}</p>
+          </div>
+        </div>
+      ) : null}
 
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-5">
+      <div className="space-y-3 rounded-2xl border border-border/60 bg-card p-3 shadow-sm sm:p-4">
+        {user?.isSuperAdmin ? (
+          <div className="space-y-1">
+            <Label>Organização</Label>
+            <Select
+              value={selectedOrganizationId ? String(selectedOrganizationId) : undefined}
+              onValueChange={(value) => setSelectedOrganizationId(Number(value))}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder="Selecione a organização" />
+              </SelectTrigger>
+              <SelectContent>
+                {(organizationsQuery.data ?? []).map((organization) => (
+                  <SelectItem key={organization.id} value={String(organization.id)}>
+                    {organization.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        ) : null}
+
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+          <div className="relative min-w-0 flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              className="pl-9"
+              placeholder="Buscar por título, contato ou origem..."
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+          </div>
+          <Select value={stageFilter} onValueChange={setStageFilter}>
+            <SelectTrigger className="w-full lg:w-[200px]">
+              <SelectValue placeholder="Etapa" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Todas as etapas</SelectItem>
+              {crmStages.map((stage) => (
+                <SelectItem key={stage.value} value={stage.value}>
+                  {stage.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <ToggleGroup
+            aria-label="Visualização do CRM"
+            type="single"
+            value={viewMode}
+            onValueChange={(value) => {
+              if (value === "list" || value === "kanban") setViewMode(value);
+            }}
+            className="justify-start rounded-xl border border-border bg-background p-1"
+          >
+            <ToggleGroupItem value="list" size="sm" className="gap-1.5 rounded-lg data-[state=on]:bg-primary data-[state=on]:text-primary-foreground">
+              <List className="h-4 w-4" />
+              Lista
+            </ToggleGroupItem>
+            <ToggleGroupItem value="kanban" size="sm" className="gap-1.5 rounded-lg data-[state=on]:bg-primary data-[state=on]:text-primary-foreground">
+              <Columns3 className="h-4 w-4" />
+              Kanban
+            </ToggleGroupItem>
+          </ToggleGroup>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant={filtersExpanded || hasCrmFilters ? "default" : "outline"}
+            size="sm"
+            className="h-8 gap-1.5 rounded-lg"
+            onClick={() => setFiltersExpanded((current) => !current)}
+          >
+            <Filter className="h-3.5 w-3.5" />
+            Mais filtros
+          </Button>
+          {hasCrmFilters ? (
+            <Button type="button" variant="ghost" size="sm" className="h-8" onClick={clearCrmFilters}>
+              <FilterX className="mr-1.5 h-4 w-4" />
+              Limpar
+            </Button>
+          ) : null}
+          <div className="flex flex-wrap gap-1.5">
+            {stageSummary.slice(0, 6).map((item) => (
+              <Badge key={item.stage.value} variant="outline" className="font-normal" style={item.stage.badgeStyle}>
+                {item.stage.label}: {item.count}
+              </Badge>
+            ))}
+          </div>
+        </div>
+
+        {filtersExpanded ? (
+          <div className="grid grid-cols-1 gap-3 border-t border-border/60 pt-3 md:grid-cols-2 xl:grid-cols-5">
             <div className="space-y-1">
               <Label>Origem</Label>
               <Select value={sourceFilter} onValueChange={setSourceFilter}>
@@ -1868,7 +2008,7 @@ export default function CrmPage() {
               </Select>
             </div>
             <div className="space-y-1">
-              <Label>Responsável da equipe</Label>
+              <Label>Responsável</Label>
               <Select value={ownerFilter} onValueChange={setOwnerFilter}>
                 <SelectTrigger>
                   <SelectValue />
@@ -1907,7 +2047,7 @@ export default function CrmPage() {
               />
             </div>
             <div className="space-y-1">
-              <Label>Previsão ate</Label>
+              <Label>Previsão até</Label>
               <Input
                 type="date"
                 value={expectedCloseTo}
@@ -1915,165 +2055,24 @@ export default function CrmPage() {
               />
             </div>
           </div>
-
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <Label>Visualização</Label>
-              <p className="text-xs text-muted-foreground">
-                Use lista para volume e Kanban para acompanhar o funil.
-              </p>
-            </div>
-            <ToggleGroup
-              aria-label="Visualização do CRM"
-              type="single"
-              value={viewMode}
-              onValueChange={(value) => {
-                if (value === "list" || value === "kanban") setViewMode(value);
-              }}
-              className="justify-start rounded-lg border border-border bg-background p-1 sm:justify-center"
-            >
-              <ToggleGroupItem value="list" size="sm" className="gap-1.5 data-[state=on]:bg-primary data-[state=on]:text-primary-foreground">
-                <List className="h-4 w-4" />
-                Lista
-              </ToggleGroupItem>
-              <ToggleGroupItem value="kanban" size="sm" className="gap-1.5 data-[state=on]:bg-primary data-[state=on]:text-primary-foreground">
-                <Columns3 className="h-4 w-4" />
-                Kanban
-              </ToggleGroupItem>
-            </ToggleGroup>
-          </div>
-
-          {hasCrmFilters ? (
-            <div className="flex justify-end">
-              <Button type="button" variant="ghost" size="sm" onClick={clearCrmFilters}>
-                <FilterX className="mr-1.5 h-4 w-4" />
-                Limpar filtros
-              </Button>
-            </div>
-          ) : null}
-        </CardContent>
-      </Card>
-
-      {false && scopedOrganizationId ? (
-        <Card>
-          <CardHeader className="pb-3">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <CardTitle className="text-base">Analitico por canal</CardTitle>
-                <CardDescription>Origem das oportunidades e retorno comercial.</CardDescription>
-              </div>
-              <BarChart3 className="h-4 w-4 text-muted-foreground" />
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {analyticsQuery.isLoading ? (
-              <p className="text-sm text-muted-foreground">Carregando analitico...</p>
-            ) : sourceAnalytics.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Sem oportunidades com origem para analisar.</p>
-            ) : (
-              <>
-                <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-                  <div className="rounded-lg border border-border bg-background p-3">
-                    <p className="text-xs text-muted-foreground">Mais oportunidades</p>
-                    <p className="mt-1 text-sm font-semibold text-foreground">{bestVolumeSource?.source ?? "-"}</p>
-                    <p className="text-xs text-muted-foreground">{bestVolumeSource?.count ?? 0} oportunidade(s)</p>
-                  </div>
-                  <div className="rounded-lg border border-border bg-background p-3">
-                    <p className="text-xs text-muted-foreground">Melhor retorno</p>
-                    <p className="mt-1 text-sm font-semibold text-foreground">{bestReturnSource?.source ?? "-"}</p>
-                    <p className="text-xs text-muted-foreground">{formatCurrencyBRL(bestReturnSource?.wonAmount ?? 0)} ganho(s)</p>
-                  </div>
-                  <div className="rounded-lg border border-border bg-background p-3">
-                    <p className="text-xs text-muted-foreground">Conversao do melhor retorno</p>
-                    <p className="mt-1 text-sm font-semibold text-foreground">{formatPercent(bestReturnSource?.conversionRate ?? 0)}</p>
-                    <p className="text-xs text-muted-foreground">{bestReturnSource?.wonCount ?? 0} de {bestReturnSource?.count ?? 0} ganho(s)</p>
-                  </div>
-                </div>
-
-                <div className="h-64 rounded-lg border border-border bg-background p-3">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={sourceChartData} margin={{ top: 8, right: 12, left: -24, bottom: 12 }}>
-                      <CartesianGrid vertical={false} strokeDasharray="3 3" />
-                      <XAxis dataKey="source" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
-                      <YAxis allowDecimals={false} tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
-                      <RechartsTooltip
-                        formatter={(value) => [String(value), "Oportunidades"]}
-                        labelFormatter={(_, payload) => {
-                          const item = payload?.[0]?.payload as { fullSource?: string; wonAmount?: number; conversionRate?: number } | undefined;
-                          if (!item) return "";
-                          return `${item.fullSource ?? ""} | Retorno ${formatCurrencyBRL(item.wonAmount ?? 0)} | Conversao ${formatPercent(item.conversionRate ?? 0)}`;
-                        }}
-                      />
-                      <Bar dataKey="opportunities" fill="#0EA5E9" radius={[6, 6, 0, 0]} />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-
-                <div className="space-y-3">
-                  {sourceAnalytics.slice(0, 8).map((metric) => (
-                    <div key={metric.source} className="space-y-1.5">
-                      <div className="flex items-center justify-between gap-3 text-xs">
-                        <span className="font-medium text-foreground">{metric.source}</span>
-                        <span className="text-muted-foreground">
-                          {metric.count} lead(s) · {formatCurrencyBRL(metric.wonAmount)} ganhos
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-[1fr_auto] items-center gap-2">
-                        <div className="space-y-1">
-                          <div className="h-2 rounded-full bg-muted">
-                            <div
-                              className="h-2 rounded-full bg-sky-500"
-                              style={{ width: `${Math.max(4, (metric.count / maxSourceCount) * 100)}%` }}
-                            />
-                          </div>
-                          <div className="h-2 rounded-full bg-muted">
-                            <div
-                              className="h-2 rounded-full bg-emerald-500"
-                              style={{ width: `${Math.max(metric.wonAmount > 0 ? 4 : 0, (metric.wonAmount / maxSourceWonAmount) * 100)}%` }}
-                            />
-                          </div>
-                        </div>
-                        <span className="w-12 text-right text-xs text-muted-foreground">{formatPercent(metric.conversionRate)}</span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </>
-            )}
-          </CardContent>
-        </Card>
-      ) : null}
+        ) : null}
+      </div>
 
       {!scopedOrganizationId ? (
-        <Card>
-          <CardContent className="py-8 text-sm text-muted-foreground">
-            Selecione uma organização para carregar o CRM.
-          </CardContent>
-        </Card>
-      ) : stagesQuery.isLoading ? (
-        <Card>
-          <CardContent className="py-8 text-sm text-muted-foreground">Carregando etapas do Kanban...</CardContent>
-        </Card>
-      ) : stagesQuery.error ? (
-        <Card>
-          <CardContent className="py-8 text-sm text-destructive">
-            {stagesQuery.error instanceof Error
-              ? stagesQuery.error.message
-              : "Erro ao carregar etapas do CRM."}
-          </CardContent>
-        </Card>
-      ) : opportunitiesQuery.isLoading ? (
-        <Card>
-          <CardContent className="py-8 text-sm text-muted-foreground">Carregando funil...</CardContent>
-        </Card>
-      ) : opportunitiesQuery.error ? (
-        <Card>
-          <CardContent className="py-8 text-sm text-destructive">
-            {opportunitiesQuery.error instanceof Error
-              ? opportunitiesQuery.error.message
-              : "Erro ao carregar CRM."}
-          </CardContent>
-        </Card>
+        <div className="flex min-h-[180px] flex-col items-center justify-center rounded-xl border border-dashed border-border bg-muted/20 px-4 py-8 text-center">
+          <p className="text-sm font-semibold text-foreground">Selecione uma organização</p>
+          <p className="mt-1 text-xs text-muted-foreground">Escolha a instituição para carregar o funil do CRM.</p>
+        </div>
+      ) : stagesQuery.isLoading || opportunitiesQuery.isLoading ? (
+        <div className="rounded-xl border border-border bg-card p-6 text-sm text-muted-foreground">
+          Carregando funil comercial...
+        </div>
+      ) : stagesQuery.error || opportunitiesQuery.error ? (
+        <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-6 text-sm text-destructive">
+          {(stagesQuery.error instanceof Error && stagesQuery.error.message)
+            || (opportunitiesQuery.error instanceof Error && opportunitiesQuery.error.message)
+            || "Erro ao carregar CRM."}
+        </div>
       ) : viewMode === "kanban" ? null : renderOpportunityList()}
 
       {viewMode === "kanban"
@@ -2082,145 +2081,183 @@ export default function CrmPage() {
       && !stagesQuery.error
       && !opportunitiesQuery.isLoading
       && !opportunitiesQuery.error ? (
-        <div className={`grid grid-cols-1 gap-3 ${crmStages.length <= 3 ? "xl:grid-cols-3" : "xl:grid-cols-3 2xl:grid-cols-6"}`}>
-          {crmStages.map((stage) => {
-            const stageItems = grouped[stage.value] ?? [];
-            return (
-              <Card
-                key={stage.value}
-                className="min-h-[280px]"
-                onDragOver={(event) => event.preventDefault()}
-                onDrop={(event) => {
-                  event.preventDefault();
-                  handleDropOnStage(stage.value);
-                }}
-              >
-                <CardHeader className="pb-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <CardTitle className="text-sm">{stage.label}</CardTitle>
-                    <Badge variant="outline" className="border" style={stage.badgeStyle}>
+        <div className="w-full min-w-0 max-w-full overflow-x-auto overscroll-x-contain rounded-2xl border border-border/60 bg-slate-50/80 p-3 [-webkit-overflow-scrolling:touch]">
+          <div className="flex w-max max-w-none gap-3 pb-0.5">
+            {crmStages.map((stage) => {
+              const stageItems = grouped[stage.value] ?? [];
+              const stageTotal = stageItems.reduce((total, item) => total + Number(item.amount ?? 0), 0);
+              return (
+                <div
+                  key={stage.value}
+                  className="flex w-[280px] shrink-0 flex-col overflow-hidden rounded-xl border border-border/70 bg-white shadow-sm md:w-[300px]"
+                  onDragOver={(event) => event.preventDefault()}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    handleDropOnStage(stage.value);
+                  }}
+                >
+                  <div
+                    className="h-1 w-full shrink-0"
+                    style={{ backgroundColor: stage.color }}
+                    aria-hidden
+                  />
+                  <div className="flex items-start justify-between gap-2 border-b border-border/60 px-3 py-2.5">
+                    <div className="min-w-0">
+                      <p className="truncate text-[13px] font-semibold text-foreground">{stage.label}</p>
+                      <p className="mt-0.5 text-[11px] tabular-nums text-muted-foreground">
+                        {formatCurrencyBRL(stageTotal)}
+                      </p>
+                    </div>
+                    <Badge variant="outline" className="shrink-0 border text-[11px]" style={stage.badgeStyle}>
                       {stageItems.length}
                     </Badge>
                   </div>
-                </CardHeader>
-                <CardContent className="space-y-2">
-                  {stageItems.length === 0 ? (
-                    <div className="rounded-lg border border-dashed border-border px-3 py-6 text-center text-xs text-muted-foreground">
-                      Sem oportunidades
-                    </div>
-                  ) : (
-                    stageItems.map((opportunity) => {
-                      const followUpTasks = parseCrmFollowUpTasks(opportunity.followUpTasks);
-                      const pendingFollowUps = followUpTasks.filter((task) => !task.done);
-                      const currentDateKey = todayDateKey();
-                      const overdueCount = pendingFollowUps.filter((task) => task.dueDate < currentDateKey).length;
-                      const dueTodayCount = pendingFollowUps.filter((task) => task.dueDate === currentDateKey).length;
-                      const nextFollowUp = sortFollowUpTasks(pendingFollowUps)[0];
-                      const hasFollowUpAlert = overdueCount > 0 || dueTodayCount > 0;
 
-                      return (
-                        <div
-                          key={opportunity.id}
-                          className={`rounded-lg border bg-background p-3 space-y-2 ${hasFollowUpAlert ? "border-red-300" : "border-border"}`}
-                          draggable
-                          onDragStart={() => setDraggingOpportunityId(opportunity.id)}
-                          onDragEnd={() => setDraggingOpportunityId(null)}
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0">
-                              <p className="text-sm font-medium text-foreground truncate">{opportunity.title}</p>
-                              <p className="text-xs text-muted-foreground truncate">
-                                {opportunity.contactName || "Sem contato"}
-                              </p>
+                  <div
+                    className={cn(
+                      "flex flex-1 flex-col gap-2 p-2",
+                      stageItems.length > 4 && "max-h-[min(68vh,36rem)] overflow-y-auto overscroll-contain",
+                    )}
+                  >
+                    {stageItems.length === 0 ? (
+                      <div className="rounded-lg border border-dashed border-border/80 px-3 py-8 text-center text-xs text-muted-foreground">
+                        Sem oportunidades
+                      </div>
+                    ) : (
+                      stageItems.map((opportunity) => {
+                        const followUpTasks = parseCrmFollowUpTasks(opportunity.followUpTasks);
+                        const pendingFollowUps = followUpTasks.filter((task) => !task.done);
+                        const currentDateKey = todayDateKey();
+                        const overdueCount = pendingFollowUps.filter((task) => task.dueDate < currentDateKey).length;
+                        const dueTodayCount = pendingFollowUps.filter((task) => task.dueDate === currentDateKey).length;
+                        const nextFollowUp = sortFollowUpTasks(pendingFollowUps)[0];
+                        const hasFollowUpAlert = overdueCount > 0 || dueTodayCount > 0;
+                        const currentStage = stageValues.includes(normalizeLegacyStage(opportunity.stage))
+                          ? normalizeLegacyStage(opportunity.stage)
+                          : defaultStageValue;
+
+                        return (
+                          <div
+                            key={opportunity.id}
+                            className={cn(
+                              "group rounded-lg border bg-background p-2.5 transition-shadow hover:shadow-md",
+                              hasFollowUpAlert ? "border-red-300 ring-1 ring-red-100" : "border-border/80",
+                            )}
+                            draggable
+                            onDragStart={() => setDraggingOpportunityId(opportunity.id)}
+                            onDragEnd={() => setDraggingOpportunityId(null)}
+                          >
+                            <div className="flex items-start gap-1.5">
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-[13px] font-semibold leading-snug text-foreground">
+                                  {opportunity.title}
+                                </p>
+                                <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                                  {opportunity.contactName || "Sem contato"}
+                                </p>
+                              </div>
+                              <GripVertical className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground/70 opacity-60 group-hover:opacity-100" />
                             </div>
-                            <GripVertical className="h-4 w-4 shrink-0 text-muted-foreground" />
-                          </div>
 
-                          <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                            <DollarSign className="h-3.5 w-3.5" />
-                            <span>{formatCurrencyBRL(opportunity.amount)}</span>
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] text-blue-700">
-                              <Clock3 className="h-3 w-3" />
-                              {pendingFollowUps.length} pendente(s)
-                            </span>
-                            {overdueCount > 0 ? (
-                              <span className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-red-50 px-2 py-0.5 text-[11px] text-red-700">
-                                <AlertCircle className="h-3 w-3" />
-                                {overdueCount} atrasado(s)
+                            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                              <span className="inline-flex items-center gap-0.5 text-[12px] font-semibold tabular-nums text-foreground">
+                                <DollarSign className="h-3 w-3 text-muted-foreground" />
+                                {formatCurrencyBRL(opportunity.amount)}
                               </span>
+                              {overdueCount > 0 ? (
+                                <Badge variant="outline" className="h-5 border-red-200 bg-red-50 px-1.5 text-[10px] font-medium text-red-700">
+                                  {overdueCount} atrasado{overdueCount > 1 ? "s" : ""}
+                                </Badge>
+                              ) : dueTodayCount > 0 ? (
+                                <Badge variant="outline" className="h-5 border-amber-200 bg-amber-50 px-1.5 text-[10px] font-medium text-amber-700">
+                                  {dueTodayCount} hoje
+                                </Badge>
+                              ) : pendingFollowUps.length > 0 ? (
+                                <Badge variant="outline" className="h-5 border-sky-200 bg-sky-50 px-1.5 text-[10px] font-medium text-sky-700">
+                                  {pendingFollowUps.length} pend.
+                                </Badge>
+                              ) : null}
+                            </div>
+
+                            {nextFollowUp ? (
+                              <p className="mt-1.5 line-clamp-2 text-[11px] leading-snug text-muted-foreground">
+                                <span className="font-medium text-foreground/80">
+                                  {formatDateKeyPtBr(nextFollowUp.dueDate)}
+                                </span>
+                                {" · "}
+                                {nextFollowUp.title}
+                              </p>
                             ) : null}
-                            {dueTodayCount > 0 ? (
-                              <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] text-amber-700">
-                                <Clock3 className="h-3 w-3" />
-                                {dueTodayCount} vence(m) hoje
-                              </span>
-                            ) : null}
-                          </div>
 
-                          {nextFollowUp ? (
-                            <p className="text-[11px] text-muted-foreground">
-                              Próximo: {formatDateKeyPtBr(nextFollowUp.dueDate)} - {nextFollowUp.title}
-                            </p>
-                          ) : (
-                            <p className="text-[11px] text-muted-foreground">Sem follow-up agendado.</p>
-                          )}
-
-                          <div className="space-y-1">
-                            <Label className="text-[11px] text-muted-foreground">Mover para</Label>
-                            <Select
-                              value={stageValues.includes(normalizeLegacyStage(opportunity.stage))
-                                ? normalizeLegacyStage(opportunity.stage)
-                                : defaultStageValue}
-                              onValueChange={(nextStage) => {
-                                if (nextStage === normalizeLegacyStage(opportunity.stage)) return;
-                                moveOpportunity.mutate({ id: opportunity.id, stage: nextStage });
-                              }}
-                            >
-                              <SelectTrigger className="h-8 text-xs">
-                                <SelectValue>{stageLabel(opportunity.stage, crmStages)}</SelectValue>
-                              </SelectTrigger>
-                              <SelectContent>
-                                {crmStages.map((item) => (
-                                  <SelectItem key={item.value} value={item.value}>
-                                    {item.label}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
+                            <div className="mt-2 flex items-center gap-1 border-t border-border/50 pt-2">
+                              <Select
+                                value={currentStage}
+                                onValueChange={(nextStage) => {
+                                  if (nextStage === currentStage) return;
+                                  moveOpportunity.mutate({ id: opportunity.id, stage: nextStage });
+                                }}
+                              >
+                                <SelectTrigger className="h-7 min-w-0 flex-1 border-border/70 px-2 text-[11px]">
+                                  <SelectValue placeholder="Mover" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {crmStages.map((item) => (
+                                    <SelectItem key={item.value} value={item.value}>
+                                      {item.label}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="h-7 w-7 shrink-0"
+                                aria-label="Gerar proposta"
+                                title="Proposta"
+                                onClick={() => openProposalDialog(opportunity)}
+                              >
+                                <FileText className="h-3.5 w-3.5" />
+                              </Button>
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="h-7 w-7 shrink-0"
+                                aria-label="Follow-up"
+                                title="Follow-up"
+                                onClick={() => openFollowUpDialog(opportunity)}
+                              >
+                                <Clock3 className="h-3.5 w-3.5" />
+                              </Button>
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="h-7 w-7 shrink-0"
+                                aria-label="Editar oportunidade"
+                                title="Editar"
+                                onClick={() => openEditDialog(opportunity)}
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </Button>
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="h-7 w-7 shrink-0 text-muted-foreground hover:text-destructive"
+                                aria-label="Excluir oportunidade"
+                                title="Excluir"
+                                onClick={() => deleteOpportunity.mutate(opportunity.id)}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </Button>
+                            </div>
                           </div>
-
-                          <div className="grid grid-cols-2 gap-1.5">
-                            <Button size="sm" variant="outline" className="h-8 min-w-0 px-2 text-xs" onClick={() => openProposalDialog(opportunity)}>
-                              <FileText className="mr-1 h-3.5 w-3.5" />
-                              Proposta
-                            </Button>
-                            <Button size="sm" variant="outline" className="h-8 min-w-0 px-2 text-xs" onClick={() => openFollowUpDialog(opportunity)}>
-                              Follow-up
-                            </Button>
-                            <Button size="sm" variant="outline" className="h-8 min-w-0 px-2 text-xs" onClick={() => openEditDialog(opportunity)}>
-                              Editar
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              className="h-8 min-w-0 px-2 text-muted-foreground hover:text-destructive"
-                              onClick={() => deleteOpportunity.mutate(opportunity.id)}
-                              aria-label="Excluir oportunidade"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </Button>
-                          </div>
-                        </div>
-                      );
-                    })
-                  )}
-                </CardContent>
-              </Card>
-            );
-          })}
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       ) : null}
 
