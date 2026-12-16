@@ -1694,18 +1694,19 @@ export default function Admin() {
         )}
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-4">
-        <Card className="rounded-lg border-cyan-200 bg-cyan-50/70 shadow-sm">
+      <div className="w-full max-w-full overflow-x-auto overscroll-x-contain pb-1 [-webkit-overflow-scrolling:touch]">
+        <div className="flex w-full flex-col gap-4 md:w-max md:flex-row md:gap-4">
+        <Card className="w-full shrink-0 rounded-lg border-cyan-200 bg-cyan-50/70 shadow-sm md:w-[300px]">
           <CardHeader className="pb-3">
             <div className="flex items-start justify-between gap-3">
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs font-bold uppercase text-cyan-700">Follow-up</p>
                 <h2 className="mt-1 text-base font-semibold text-cyan-950">Trials vencendo</h2>
               </div>
               <Button
                 variant="outline"
                 size="sm"
-                className="h-8 rounded-md border-cyan-200 bg-white text-xs text-cyan-700 hover:bg-cyan-100"
+                className="h-8 shrink-0 rounded-md border-cyan-200 bg-white text-xs text-cyan-700 hover:bg-cyan-100"
                 onClick={() => {
                   setSubscriptionFilter("trial_ending");
                   setStatusFilter("all");
@@ -1724,16 +1725,16 @@ export default function Admin() {
               const whatsappUrl = buildWhatsappUrl(org.phone, message);
               const mailtoUrl = buildMailtoUrl(org.email, "Seu teste grátis EasyCare está vencendo", message);
               return (
-                <div key={`trial-ending-${org.id}`} className="flex items-center justify-between gap-3 rounded-md border border-cyan-200 bg-white px-3 py-2">
-                  <button type="button" className="min-w-0 text-left" onClick={() => window.location.href = `/admin/orgs/${org.id}`}>
+                <div key={`trial-ending-${org.id}`} className="space-y-2 rounded-md border border-cyan-200 bg-white px-3 py-2.5">
+                  <button type="button" className="block w-full min-w-0 text-left" onClick={() => window.location.href = `/admin/orgs/${org.id}`}>
                     <p className="truncate text-sm font-semibold text-cyan-950">{org.name}</p>
-                    <p className="text-xs text-cyan-800/65">
+                    <p className="mt-0.5 text-xs text-cyan-800/65">
                       {org.stripeSubscriptionStatus === "trialing" ? "Trial Stripe" : "Trial manual"}
                       {" · "}
                       {days === 0 ? "vence hoje" : `vence em ${days} dia${days === 1 ? "" : "s"}`}
                     </p>
                   </button>
-                  <div className="flex shrink-0 gap-1">
+                  <div className="flex flex-wrap items-center gap-1">
                     <Button asChild variant="outline" size="sm" className="h-8 text-xs">
                       <Link href={`/admin/orgs/${org.id}`}>Abrir</Link>
                     </Button>
@@ -1800,17 +1801,17 @@ export default function Admin() {
           </CardContent>
         </Card>
 
-        <Card className="rounded-lg border-orange-200 bg-orange-50/80 shadow-sm">
+        <Card className="w-full shrink-0 rounded-lg border-orange-200 bg-orange-50/80 shadow-sm md:w-[300px]">
           <CardHeader className="pb-3">
             <div className="flex items-start justify-between gap-3">
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs font-bold uppercase text-orange-700">Atenção</p>
                 <h2 className="mt-1 text-base font-semibold text-orange-950">Cobrança com risco</h2>
               </div>
               <Button
                 variant="outline"
                 size="sm"
-                className="h-8 rounded-md border-orange-200 bg-white text-xs text-orange-700 hover:bg-orange-100"
+                className="h-8 shrink-0 rounded-md border-orange-200 bg-white text-xs text-orange-700 hover:bg-orange-100"
                 onClick={() => {
                   setSubscriptionFilter("billing_risk");
                   setStatusFilter("all");
@@ -1829,14 +1830,14 @@ export default function Admin() {
               const whatsappUrl = buildWhatsappUrl(org.phone, message);
               const mailtoUrl = buildMailtoUrl(org.email, "Pendência de cobrança EasyCare", message);
               return (
-                <div key={`billing-risk-${org.id}`} className="flex items-center justify-between gap-3 rounded-md border border-orange-200 bg-white px-3 py-2">
-                  <button type="button" className="min-w-0 text-left" onClick={() => { window.location.href = `/admin/orgs/${org.id}`; }}>
+                <div key={`billing-risk-${org.id}`} className="space-y-2 rounded-md border border-orange-200 bg-white px-3 py-2.5">
+                  <button type="button" className="block w-full min-w-0 text-left" onClick={() => { window.location.href = `/admin/orgs/${org.id}`; }}>
                     <p className="truncate text-sm font-semibold text-orange-950">{org.name}</p>
-                    <p className="text-xs text-orange-800/65">
+                    <p className="mt-0.5 text-xs text-orange-800/65">
                       {resolveOrgStatus(org) === "restricted" ? "acesso restrito" : getSubscriptionLabel(org.stripeSubscriptionStatus)}
                     </p>
                   </button>
-                  <div className="flex shrink-0 gap-1">
+                  <div className="flex flex-wrap items-center gap-1">
                     <Button asChild variant="outline" size="sm" className="h-8 text-xs">
                       <Link href={`/admin/orgs/${org.id}`}>Abrir</Link>
                     </Button>
@@ -1910,17 +1911,17 @@ export default function Admin() {
           </CardContent>
         </Card>
 
-        <Card className="rounded-lg border-slate-200 bg-white shadow-sm">
+        <Card className="w-full shrink-0 rounded-lg border-slate-200 bg-white shadow-sm md:w-[300px]">
           <CardHeader className="pb-3">
             <div className="flex items-start justify-between gap-3">
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs font-bold uppercase text-slate-500">Ativação</p>
                 <h2 className="mt-1 text-base font-semibold text-slate-950">Sem Stripe</h2>
               </div>
               <Button
                 variant="outline"
                 size="sm"
-                className="h-8 rounded-md text-xs"
+                className="h-8 shrink-0 rounded-md text-xs"
                 onClick={() => {
                   setSubscriptionFilter("none");
                   setStatusFilter("all");
@@ -1938,12 +1939,12 @@ export default function Admin() {
               const whatsappUrl = buildWhatsappUrl(org.phone, message);
               const mailtoUrl = buildMailtoUrl(org.email, "Ativação da assinatura EasyCare", message);
               return (
-                <div key={`no-stripe-${org.id}`} className="flex items-center justify-between gap-3 rounded-md border border-slate-200 bg-slate-50 px-3 py-2">
+                <div key={`no-stripe-${org.id}`} className="space-y-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2.5">
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold text-slate-950">{org.name}</p>
-                    <p className="text-xs text-slate-500">criada em {formatShortDate(org.createdAt)}</p>
+                    <p className="mt-0.5 text-xs text-slate-500">criada em {formatShortDate(org.createdAt)}</p>
                   </div>
-                  <div className="flex shrink-0 gap-1">
+                  <div className="flex flex-wrap items-center gap-1">
                     {mailtoUrl && (
                       <Button asChild variant="ghost" size="icon" className="h-8 w-8 text-slate-600">
                         <a href={mailtoUrl} title="Enviar e-mail">
@@ -1965,10 +1966,10 @@ export default function Admin() {
           </CardContent>
         </Card>
 
-        <Card className="rounded-lg border-blue-200 bg-blue-50/70 shadow-sm">
+        <Card className="w-full shrink-0 rounded-lg border-blue-200 bg-blue-50/70 shadow-sm md:w-[300px]">
           <CardHeader className="pb-3">
             <div className="flex items-start justify-between gap-3">
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs font-bold uppercase text-blue-700">Implantação</p>
                 <h2 className="mt-1 text-base font-semibold text-blue-950">Abaixo de 70%</h2>
               </div>
@@ -1978,16 +1979,17 @@ export default function Admin() {
             {commercialQueues.onboardingIncomplete.length === 0 ? (
               <p className="text-sm text-blue-800/70">Nenhuma implantação crítica carregada.</p>
             ) : commercialQueues.onboardingIncomplete.map(({ org, summary }) => (
-              <div key={`onboarding-${org.id}`} className="rounded-md border border-blue-200 bg-white px-3 py-2">
+              <div key={`onboarding-${org.id}`} className="rounded-md border border-blue-200 bg-white px-3 py-2.5">
                 <div className="flex items-center justify-between gap-3">
-                  <p className="truncate text-sm font-semibold text-blue-950">{org.name}</p>
-                  <span className="text-xs font-bold text-blue-700">{summary?.percent ?? 0}%</span>
+                  <p className="min-w-0 truncate text-sm font-semibold text-blue-950">{org.name}</p>
+                  <span className="shrink-0 text-xs font-bold text-blue-700">{summary?.percent ?? 0}%</span>
                 </div>
                 <Progress value={summary?.percent ?? 0} className="mt-2 h-2" />
               </div>
             ))}
           </CardContent>
         </Card>
+        </div>
       </div>
 
       <div className="rounded-lg border border-border bg-card p-4">
