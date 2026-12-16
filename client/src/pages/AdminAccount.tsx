@@ -25,7 +25,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import {
-  ArrowLeft, CheckCircle2, ExternalLink, Eye, EyeOff, Mail, MessageCircle, Pencil, Plus, RefreshCw, Trash2, UserPlus,
+  ArrowLeft, CheckCircle2, ExternalLink, Eye, EyeOff, Mail, MessageCircle, Pencil, Plus, RefreshCw, Sparkles, Trash2, UserPlus,
 } from "lucide-react";
 import { maskPhoneBR } from "@/lib/masks";
 import { useConfirmDialog } from "@/hooks/use-confirm-dialog";
@@ -626,74 +626,98 @@ export default function AdminAccount() {
     : null;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="space-y-2">
-          <Button variant="ghost" size="sm" className="gap-1 px-0" onClick={() => setLocation("/admin")}>
+    <div className="space-y-6 pb-8">
+      <div className="relative rounded-3xl border border-border/50 bg-gradient-to-br from-card via-card to-muted/30 px-5 py-5 sm:px-6 sm:py-6">
+        <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-3xl">
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,hsl(var(--primary)/0.08),transparent_55%)]" />
+        </div>
+        <div className="relative space-y-4">
+          <Button variant="ghost" size="sm" className="h-8 gap-1 rounded-lg px-2" onClick={() => setLocation("/admin")}>
             <ArrowLeft className="h-4 w-4" /> Contas
           </Button>
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-bold font-display text-foreground">{org.name}</h1>
-            <Badge variant="outline">{LIFECYCLE_LABELS[org.lifecycleStage as LifecycleStage] || org.lifecycleStage || "—"}</Badge>
-            <Badge variant="outline">{orgStatus}</Badge>
-            {org.customPlanEnabled && <Badge className="bg-violet-100 text-violet-800 border-violet-200">Acordo especial</Badge>}
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+            <div className="space-y-1.5">
+              <div className="inline-flex items-center gap-1.5 rounded-full border border-border/60 bg-background/70 px-2.5 py-1 text-[11px] font-medium text-muted-foreground backdrop-blur">
+                <Sparkles className="h-3 w-3" />
+                Conta comercial
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1
+                  className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl"
+                  style={{ fontFamily: "var(--font-display)" }}
+                >
+                  {org.name}
+                </h1>
+                <Badge variant="outline">{LIFECYCLE_LABELS[org.lifecycleStage as LifecycleStage] || org.lifecycleStage || "—"}</Badge>
+                <Badge variant="outline">{orgStatus}</Badge>
+                {org.customPlanEnabled && (
+                  <Badge className="border-violet-200 bg-violet-100 text-violet-800">Acordo especial</Badge>
+                )}
+              </div>
+              <p className="text-sm text-muted-foreground">
+                {org.email || "sem e-mail"} · {org.phone ? maskPhoneBR(org.phone) : "sem telefone"} · CNPJ {org.cnpj || "—"}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {whatsappUrl && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-9 gap-1 rounded-lg"
+                  onClick={() => {
+                    void logOutreach("whatsapp", org.phone);
+                    window.open(whatsappUrl, "_blank");
+                  }}
+                >
+                  <MessageCircle className="h-4 w-4" /> WhatsApp
+                </Button>
+              )}
+              {org.email && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-9 gap-1 rounded-lg"
+                  onClick={() => {
+                    void logOutreach("email", org.email);
+                    window.location.href = `mailto:${org.email}`;
+                  }}
+                >
+                  <Mail className="h-4 w-4" /> E-mail
+                </Button>
+              )}
+              {stripeSubUrl && (
+                <Button asChild variant="outline" size="sm" className="h-9 gap-1 rounded-lg">
+                  <a href={stripeSubUrl} target="_blank" rel="noreferrer">
+                    <ExternalLink className="h-4 w-4" /> Stripe
+                  </a>
+                </Button>
+              )}
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-9 gap-1 rounded-lg"
+                onClick={() => syncStripe.mutate()}
+                disabled={syncStripe.isPending}
+              >
+                <RefreshCw className="h-4 w-4" /> Sync
+              </Button>
+              <Button asChild variant="outline" size="sm" className="h-9 rounded-lg">
+                <Link href={`/audit?organizationId=${orgId}`}>Histórico</Link>
+              </Button>
+            </div>
           </div>
-          <p className="text-sm text-muted-foreground">
-            {org.email || "sem e-mail"} · {org.phone ? maskPhoneBR(org.phone) : "sem telefone"} · CNPJ {org.cnpj || "—"}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {whatsappUrl && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="gap-1"
-              onClick={() => {
-                void logOutreach("whatsapp", org.phone);
-                window.open(whatsappUrl, "_blank");
-              }}
-            >
-              <MessageCircle className="h-4 w-4" /> WhatsApp
-            </Button>
-          )}
-          {org.email && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="gap-1"
-              onClick={() => {
-                void logOutreach("email", org.email);
-                window.location.href = `mailto:${org.email}`;
-              }}
-            >
-              <Mail className="h-4 w-4" /> E-mail
-            </Button>
-          )}
-          {stripeSubUrl && (
-            <Button asChild variant="outline" size="sm" className="gap-1">
-              <a href={stripeSubUrl} target="_blank" rel="noreferrer">
-                <ExternalLink className="h-4 w-4" /> Stripe
-              </a>
-            </Button>
-          )}
-          <Button variant="outline" size="sm" className="gap-1" onClick={() => syncStripe.mutate()} disabled={syncStripe.isPending}>
-            <RefreshCw className="h-4 w-4" /> Sync
-          </Button>
-          <Button asChild variant="outline" size="sm">
-            <Link href={`/audit?organizationId=${orgId}`}>Histórico</Link>
-          </Button>
         </div>
       </div>
 
-      <Tabs value={tab} onValueChange={setTab}>
-        <TabsList className="flex h-auto flex-wrap gap-1">
-          <TabsTrigger value="overview">Visão geral</TabsTrigger>
-          <TabsTrigger value="billing">Cobrança</TabsTrigger>
-          <TabsTrigger value="onboarding">Implantação</TabsTrigger>
-          <TabsTrigger value="contacts">Contatos</TabsTrigger>
-          <TabsTrigger value="tasks">Tarefas ({openTasks.length})</TabsTrigger>
-          <TabsTrigger value="activity">Atividade</TabsTrigger>
-          <TabsTrigger value="access">Acessos</TabsTrigger>
+      <Tabs value={tab} onValueChange={setTab} className="space-y-4">
+        <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 rounded-2xl bg-muted/50 p-1 lg:w-auto">
+          <TabsTrigger value="overview" className="h-9 rounded-xl px-3.5 text-xs sm:text-sm">Visão geral</TabsTrigger>
+          <TabsTrigger value="billing" className="h-9 rounded-xl px-3.5 text-xs sm:text-sm">Cobrança</TabsTrigger>
+          <TabsTrigger value="onboarding" className="h-9 rounded-xl px-3.5 text-xs sm:text-sm">Implantação</TabsTrigger>
+          <TabsTrigger value="contacts" className="h-9 rounded-xl px-3.5 text-xs sm:text-sm">Contatos</TabsTrigger>
+          <TabsTrigger value="tasks" className="h-9 rounded-xl px-3.5 text-xs sm:text-sm">Tarefas ({openTasks.length})</TabsTrigger>
+          <TabsTrigger value="activity" className="h-9 rounded-xl px-3.5 text-xs sm:text-sm">Atividade</TabsTrigger>
+          <TabsTrigger value="access" className="h-9 rounded-xl px-3.5 text-xs sm:text-sm">Acessos</TabsTrigger>
         </TabsList>
 
         <TabsContent value="overview" className="space-y-4">

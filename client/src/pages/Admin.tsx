@@ -33,9 +33,10 @@ import {
 import {
   AlertTriangle, Ban, Building2, CheckSquare, ChevronDown, ChevronRight, Clock3, CreditCard,
   ExternalLink, Eye, EyeOff, Gift, History, Mail, MessageCircle, Pencil, Plus, Power, RefreshCw, Search,
-  ShieldCheck, StickyNote, Trash2, UnlockKeyhole, UserPlus, Users,
+  ShieldCheck, Sparkles, StickyNote, Trash2, UnlockKeyhole, UserPlus, Users,
 } from "lucide-react";
 import { digitsOnly, maskCep, maskCnpj, maskPhoneBR } from "@/lib/masks";
+import { cn } from "@/lib/utils";
 
 type OrgStatus = "active" | "inactive" | "restricted";
 
@@ -1612,44 +1613,84 @@ export default function Admin() {
   }
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-3xl font-bold tracking-tight text-foreground font-display">Contas</h1>
-            <Badge className="bg-amber-500 text-white text-xs">Super Admin</Badge>
-          </div>
-          <p className="text-muted-foreground mt-1">
-            Hub comercial EasyCare — customer success, cobrança e implantação
-          </p>
+    <div className="space-y-6 pb-8">
+      <div className="relative rounded-3xl border border-border/50 bg-gradient-to-br from-card via-card to-muted/30 px-5 py-5 sm:px-6 sm:py-6">
+        <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-3xl">
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,hsl(var(--primary)/0.08),transparent_55%)]" />
         </div>
-        <Button onClick={() => setShowAddOrg(true)} className="gap-2 shrink-0" data-testid="button-add-org">
-          <Plus className="h-4 w-4" />
-          Nova Organização
-        </Button>
+        <div className="relative flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+          <div className="space-y-1.5">
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-border/60 bg-background/70 px-2.5 py-1 text-[11px] font-medium text-muted-foreground backdrop-blur">
+              <Sparkles className="h-3 w-3" />
+              Super Admin
+            </div>
+            <h1
+              className="text-3xl font-semibold tracking-tight text-foreground"
+              style={{ fontFamily: "var(--font-display)" }}
+            >
+              Contas
+            </h1>
+            <p className="max-w-xl text-sm text-muted-foreground">
+              Hub comercial EasyCare — customer success, cobrança e implantação.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant={ownerMeOnly ? "default" : "outline"}
+              size="sm"
+              className="h-9 rounded-lg"
+              onClick={() => setOwnerMeOnly((v) => !v)}
+            >
+              Minha fila{organizationStats.myAccountsAtRisk ? ` (${organizationStats.myAccountsAtRisk})` : ""}
+            </Button>
+            <Button onClick={() => setShowAddOrg(true)} className="h-9 gap-2 rounded-lg" data-testid="button-add-org">
+              <Plus className="h-4 w-4" />
+              Nova Organização
+            </Button>
+          </div>
+        </div>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-7">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-7">
         {[
-          { label: "Ativos", value: organizationStats.active, desc: `${organizationStats.total} contas no total`, icon: Building2, color: "text-emerald-600" },
-          { label: "Trial", value: organizationStats.trialing, desc: `${organizationStats.trialEnding} vencendo`, icon: Clock3, color: "text-cyan-600" },
-          { label: "Pendentes", value: organizationStats.paymentIssue, desc: `${organizationStats.billingRisk} com risco`, icon: AlertTriangle, color: "text-orange-500" },
-          { label: "Boleto manual", value: organizationStats.manualBoleto, desc: "cobrança fora da Stripe", icon: CreditCard, color: "text-blue-600" },
-          { label: "Restritos", value: organizationStats.restricted, desc: "acesso limitado", icon: Ban, color: "text-red-600" },
-          { label: "Cancelamentos", value: organizationStats.cancellations, desc: "cancelado ou agendado", icon: Power, color: "text-slate-600" },
+          { label: "Ativos", value: organizationStats.active, desc: `${organizationStats.total} contas no total`, icon: Building2, color: "#059669" },
+          { label: "Trial", value: organizationStats.trialing, desc: `${organizationStats.trialEnding} vencendo`, icon: Clock3, color: "#0891B2" },
+          { label: "Pendentes", value: organizationStats.paymentIssue, desc: `${organizationStats.billingRisk} com risco`, icon: AlertTriangle, color: "#F59E0B" },
+          { label: "Boleto manual", value: organizationStats.manualBoleto, desc: "cobrança fora da Stripe", icon: CreditCard, color: "#2563EB" },
+          { label: "Restritos", value: organizationStats.restricted, desc: "acesso limitado", icon: Ban, color: "#DC2626" },
+          { label: "Cancelamentos", value: organizationStats.cancellations, desc: "cancelado ou agendado", icon: Power, color: "#64748B" },
           ...(commercialKpis?.estimatedMrrFormatted
-            ? [{ label: "MRR acordos", value: commercialKpis.estimatedMrrFormatted, desc: commercialKpis.trialToPaidRate != null ? `${commercialKpis.trialToPaidRate}% trial→pago no mês` : "estimado custom", icon: CreditCard, color: "text-violet-600" }]
+            ? [{ label: "MRR acordos", value: commercialKpis.estimatedMrrFormatted, desc: commercialKpis.trialToPaidRate != null ? `${commercialKpis.trialToPaidRate}% trial→pago no mês` : "estimado custom", icon: CreditCard, color: "#7C3AED" }]
             : []),
         ].map((item) => {
           const Icon = item.icon;
           return (
-            <div key={item.label} className="rounded-lg border border-border bg-card p-4">
-              <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Icon className={`h-4 w-4 ${item.color}`} />
-                {item.label}
+            <div
+              key={item.label}
+              className="relative overflow-hidden rounded-2xl border border-border/60 bg-card/80 px-4 py-4 backdrop-blur-sm"
+            >
+              <div
+                className="pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full opacity-[0.07]"
+                style={{ background: item.color }}
+              />
+              <div className="flex items-center gap-2.5">
+                <div
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl"
+                  style={{ background: `${item.color}16` }}
+                >
+                  <Icon className="h-4 w-4" style={{ color: item.color }} />
+                </div>
+                <p className="min-w-0 truncate text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
+                  {item.label}
+                </p>
               </div>
-              <p className="mt-2 text-2xl font-bold text-foreground">{item.value}</p>
-              <p className="text-xs text-muted-foreground">{item.desc}</p>
+              <p
+                className="mt-3 text-2xl font-semibold leading-none tracking-tight text-foreground"
+                style={{ fontFamily: "var(--font-display)" }}
+              >
+                {item.value}
+              </p>
+              <p className="mt-1.5 truncate text-xs text-muted-foreground">{item.desc}</p>
             </div>
           );
         })}
@@ -1661,52 +1702,48 @@ export default function Admin() {
           setSubscriptionFilter("needs_action");
           setStatusFilter("all");
         }}
-        className="flex w-full flex-col gap-3 rounded-lg border border-blue-200 bg-blue-50/70 p-4 text-left shadow-sm transition hover:border-blue-300 hover:shadow-md md:flex-row md:items-center md:justify-between"
+        className="flex w-full flex-col gap-3 rounded-2xl border border-sky-200/80 bg-gradient-to-br from-sky-50/90 via-card to-card p-4 text-left shadow-sm transition hover:border-sky-300 hover:shadow-md md:flex-row md:items-center md:justify-between"
         data-testid="button-filter-needs-action"
       >
         <div className="flex min-w-0 items-start gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-600 text-white">
             <AlertTriangle className="h-5 w-5" />
           </div>
           <div className="min-w-0">
-            <p className="text-sm font-bold text-blue-950">Precisa de ação</p>
-            <p className="mt-1 text-xs leading-5 text-blue-800/75">
+            <p className="text-sm font-semibold text-sky-950">Precisa de ação</p>
+            <p className="mt-1 text-xs leading-5 text-sky-800/75">
               Trial vencendo, boleto próximo, pagamento falhou ou cliente sem plano configurado.
             </p>
           </div>
         </div>
         <div className="flex items-center gap-3">
-          <span className="text-2xl font-bold text-blue-950">{organizationStats.needsAction}</span>
-          <span className="text-xs font-semibold text-blue-700">Filtrar lista</span>
+          <span
+            className="text-2xl font-semibold text-sky-950"
+            style={{ fontFamily: "var(--font-display)" }}
+          >
+            {organizationStats.needsAction}
+          </span>
+          <span className="text-xs font-semibold text-sky-700">Filtrar lista</span>
         </div>
       </button>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          variant={ownerMeOnly ? "default" : "outline"}
-          size="sm"
-          onClick={() => setOwnerMeOnly((v) => !v)}
-        >
-          Minha fila{organizationStats.myAccountsAtRisk ? ` (${organizationStats.myAccountsAtRisk} em risco)` : ""}
-        </Button>
-        {ownerMeOnly && (
-          <p className="text-xs text-muted-foreground">Mostrando só contas com você como dono comercial.</p>
-        )}
-      </div>
+      {ownerMeOnly && (
+        <p className="text-xs text-muted-foreground">Mostrando só contas com você como dono comercial.</p>
+      )}
 
-      <div className="w-full max-w-full overflow-x-auto overscroll-x-contain pb-1 [-webkit-overflow-scrolling:touch]">
-        <div className="flex w-full flex-col gap-4 md:w-max md:flex-row md:gap-4">
-        <Card className="w-full shrink-0 rounded-lg border-cyan-200 bg-cyan-50/70 shadow-sm md:w-[300px]">
+      <div className="w-full min-w-0 max-w-full overflow-x-auto overscroll-x-contain rounded-2xl border border-border/60 bg-muted/20 p-3 [-webkit-overflow-scrolling:touch]">
+        <div className="flex w-full flex-col gap-3 md:w-max md:flex-row md:gap-3">
+        <Card className="w-full shrink-0 overflow-hidden rounded-2xl border-cyan-200/80 bg-cyan-50/60 shadow-sm md:w-[300px]">
           <CardHeader className="pb-3">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-xs font-bold uppercase text-cyan-700">Follow-up</p>
+                <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-cyan-700">Follow-up</p>
                 <h2 className="mt-1 text-base font-semibold text-cyan-950">Trials vencendo</h2>
               </div>
               <Button
                 variant="outline"
                 size="sm"
-                className="h-8 shrink-0 rounded-md border-cyan-200 bg-white text-xs text-cyan-700 hover:bg-cyan-100"
+                className="h-8 shrink-0 rounded-lg border-cyan-200 bg-white text-xs text-cyan-700 hover:bg-cyan-100"
                 onClick={() => {
                   setSubscriptionFilter("trial_ending");
                   setStatusFilter("all");
@@ -1801,17 +1838,17 @@ export default function Admin() {
           </CardContent>
         </Card>
 
-        <Card className="w-full shrink-0 rounded-lg border-orange-200 bg-orange-50/80 shadow-sm md:w-[300px]">
+        <Card className="w-full shrink-0 overflow-hidden rounded-2xl border-orange-200/80 bg-orange-50/60 shadow-sm md:w-[300px]">
           <CardHeader className="pb-3">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-xs font-bold uppercase text-orange-700">Atenção</p>
+                <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-orange-700">Atenção</p>
                 <h2 className="mt-1 text-base font-semibold text-orange-950">Cobrança com risco</h2>
               </div>
               <Button
                 variant="outline"
                 size="sm"
-                className="h-8 shrink-0 rounded-md border-orange-200 bg-white text-xs text-orange-700 hover:bg-orange-100"
+                className="h-8 shrink-0 rounded-lg border-orange-200 bg-white text-xs text-orange-700 hover:bg-orange-100"
                 onClick={() => {
                   setSubscriptionFilter("billing_risk");
                   setStatusFilter("all");
@@ -1911,17 +1948,17 @@ export default function Admin() {
           </CardContent>
         </Card>
 
-        <Card className="w-full shrink-0 rounded-lg border-slate-200 bg-white shadow-sm md:w-[300px]">
+        <Card className="w-full shrink-0 overflow-hidden rounded-2xl border-border/70 bg-card/90 shadow-sm md:w-[300px]">
           <CardHeader className="pb-3">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-xs font-bold uppercase text-slate-500">Ativação</p>
-                <h2 className="mt-1 text-base font-semibold text-slate-950">Sem Stripe</h2>
+                <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Ativação</p>
+                <h2 className="mt-1 text-base font-semibold text-foreground">Sem Stripe</h2>
               </div>
               <Button
                 variant="outline"
                 size="sm"
-                className="h-8 shrink-0 rounded-md text-xs"
+                className="h-8 shrink-0 rounded-lg text-xs"
                 onClick={() => {
                   setSubscriptionFilter("none");
                   setStatusFilter("all");
@@ -1966,12 +2003,12 @@ export default function Admin() {
           </CardContent>
         </Card>
 
-        <Card className="w-full shrink-0 rounded-lg border-blue-200 bg-blue-50/70 shadow-sm md:w-[300px]">
+        <Card className="w-full shrink-0 overflow-hidden rounded-2xl border-sky-200/80 bg-sky-50/60 shadow-sm md:w-[300px]">
           <CardHeader className="pb-3">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-xs font-bold uppercase text-blue-700">Implantação</p>
-                <h2 className="mt-1 text-base font-semibold text-blue-950">Abaixo de 70%</h2>
+                <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-sky-700">Implantação</p>
+                <h2 className="mt-1 text-base font-semibold text-sky-950">Abaixo de 70%</h2>
               </div>
             </div>
           </CardHeader>
@@ -1992,20 +2029,20 @@ export default function Admin() {
         </div>
       </div>
 
-      <div className="rounded-lg border border-border bg-card p-4">
+      <div className="rounded-2xl border border-border/60 bg-card/80 p-4 shadow-sm backdrop-blur-sm">
         <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_180px_220px_auto] lg:items-center">
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={searchTerm}
               onChange={(event) => setSearchTerm(event.target.value)}
-              className="pl-9"
+              className="h-10 rounded-xl border-border/70 pl-9"
               placeholder="Buscar por nome, CNPJ, telefone ou Stripe"
               data-testid="input-admin-org-search"
             />
           </div>
           <Select value={statusFilter} onValueChange={(value) => setStatusFilter(value as OrgStatus | "all")}>
-            <SelectTrigger data-testid="select-admin-org-status-filter">
+            <SelectTrigger className="h-10 rounded-xl border-border/70" data-testid="select-admin-org-status-filter">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -2016,7 +2053,7 @@ export default function Admin() {
             </SelectContent>
           </Select>
           <Select value={subscriptionFilter} onValueChange={(value) => setSubscriptionFilter(value as SubscriptionFilter)}>
-            <SelectTrigger data-testid="select-admin-org-subscription-filter">
+            <SelectTrigger className="h-10 rounded-xl border-border/70" data-testid="select-admin-org-subscription-filter">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -2032,7 +2069,7 @@ export default function Admin() {
               <SelectItem value="problem">Cancelada/pausada</SelectItem>
             </SelectContent>
           </Select>
-          <div className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2 lg:min-w-[210px]">
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-border/70 bg-muted/30 px-3 py-2 lg:min-w-[210px]">
             <div>
               <p className="text-sm font-medium text-foreground">Inativas</p>
               <p className="text-xs text-muted-foreground">Incluir na lista</p>
@@ -2050,27 +2087,27 @@ export default function Admin() {
       </div>
 
       {isLoading ? (
-        <div className="h-40 bg-muted animate-pulse rounded-xl" />
+        <div className="h-40 animate-pulse rounded-2xl bg-muted" />
       ) : filteredOrganizations.length === 0 ? (
-        <Card>
-          <CardContent className="flex flex-col items-center justify-center py-16 gap-3">
-            <Building2 className="h-10 w-10 text-muted-foreground/40" />
-            <p className="text-muted-foreground">Nenhuma conta encontrada</p>
-            <Button variant="outline" onClick={() => setShowAddOrg(true)}>Nova organização</Button>
-          </CardContent>
-        </Card>
+        <div className="rounded-2xl border border-dashed border-border/70 bg-muted/20 px-6 py-16 text-center">
+          <Building2 className="mx-auto h-10 w-10 text-muted-foreground/40" />
+          <p className="mt-3 text-sm text-muted-foreground">Nenhuma conta encontrada</p>
+          <Button variant="outline" className="mt-4 rounded-lg" onClick={() => setShowAddOrg(true)}>
+            Nova organização
+          </Button>
+        </div>
       ) : (
-        <div className="rounded-lg border border-border overflow-hidden">
+        <div className="overflow-hidden rounded-2xl border border-border/60 bg-card/90 shadow-sm">
           <div className="max-h-[calc(100vh-280px)] min-h-[280px] overflow-auto">
             <table className="w-full text-sm">
-              <thead className="sticky top-0 bg-muted/80 backdrop-blur text-left text-xs text-muted-foreground">
+              <thead className="sticky top-0 bg-muted/80 text-left text-[11px] uppercase tracking-[0.06em] text-muted-foreground backdrop-blur">
                 <tr>
-                  <th className="px-3 py-2 font-medium">Conta</th>
-                  <th className="px-3 py-2 font-medium">Status</th>
-                  <th className="px-3 py-2 font-medium">Assinatura</th>
-                  <th className="px-3 py-2 font-medium">Implantação</th>
-                  <th className="px-3 py-2 font-medium">Plano</th>
-                  <th className="px-3 py-2 font-medium text-right">Ações</th>
+                  <th className="px-4 py-3 font-medium">Conta</th>
+                  <th className="px-4 py-3 font-medium">Status</th>
+                  <th className="px-4 py-3 font-medium">Assinatura</th>
+                  <th className="px-4 py-3 font-medium">Implantação</th>
+                  <th className="px-4 py-3 font-medium">Plano</th>
+                  <th className="px-4 py-3 font-medium text-right">Ações</th>
                 </tr>
               </thead>
               <tbody>
@@ -2080,41 +2117,41 @@ export default function Admin() {
                   const subBadge = getSubscriptionBadge(org.stripeSubscriptionStatus);
                   const onboarding = onboardingByOrgId.get(org.id);
                   return (
-                    <tr key={org.id} className="border-t border-border hover:bg-muted/40">
-                      <td className="px-3 py-2.5">
+                    <tr key={org.id} className="border-t border-border/60 transition-colors hover:bg-muted/40">
+                      <td className="px-4 py-3">
                         <Link href={`/admin/orgs/${org.id}`} className="font-medium text-foreground hover:underline">
                           {org.name}
                         </Link>
                         <p className="text-xs text-muted-foreground">{org.email || org.phone || org.cnpj}</p>
                       </td>
-                      <td className="px-3 py-2.5">
-                        <Badge className={`text-xs ${statusBadge.className}`}>{statusBadge.label}</Badge>
+                      <td className="px-4 py-3">
+                        <Badge className={cn("text-xs", statusBadge.className)}>{statusBadge.label}</Badge>
                       </td>
-                      <td className="px-3 py-2.5">
-                        <Badge className={`text-xs ${subBadge.className}`}>{subBadge.label}</Badge>
+                      <td className="px-4 py-3">
+                        <Badge className={cn("text-xs", subBadge.className)}>{subBadge.label}</Badge>
                         {org.billingMethod === "manual_boleto" && (
                           <span className="ml-1 text-xs text-muted-foreground">boleto</span>
                         )}
                       </td>
-                      <td className="px-3 py-2.5">
+                      <td className="px-4 py-3">
                         {onboarding ? (
-                          <div className="flex items-center gap-2 min-w-[100px]">
+                          <div className="flex min-w-[100px] items-center gap-2">
                             <Progress value={onboarding.percent} className="h-1.5 flex-1" />
                             <span className="text-xs tabular-nums">{onboarding.percent}%</span>
                           </div>
                         ) : "—"}
                       </td>
-                      <td className="px-3 py-2.5 text-xs text-muted-foreground">
+                      <td className="px-4 py-3 text-xs text-muted-foreground">
                         {org.customPlanEnabled
                           ? `${org.customPlanLabel || "Especial"} · ${formatCentsBRL(org.customPlanAmountCents) || ""}`
                           : "Padrão"}
                       </td>
-                      <td className="px-3 py-2.5 text-right">
+                      <td className="px-4 py-3 text-right">
                         <div className="flex justify-end gap-1">
-                          <Button asChild size="sm" variant="outline" className="h-8 text-xs">
+                          <Button asChild size="sm" variant="outline" className="h-8 rounded-lg text-xs">
                             <Link href={`/admin/orgs/${org.id}`}>Abrir</Link>
                           </Button>
-                          <Button asChild size="icon" variant="ghost" className="h-8 w-8">
+                          <Button asChild size="icon" variant="ghost" className="h-8 w-8 rounded-lg">
                             <Link href={`/audit?organizationId=${org.id}`} title="Auditoria">
                               <History className="h-4 w-4" />
                             </Link>
