@@ -13,7 +13,6 @@ import {
   Rocket,
   ShieldCheck,
   Sparkles,
-  X,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -145,26 +144,14 @@ export default function Signup() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const hasRefParam = params.has("ref") || params.has("referral");
     const fromQuery = normalizeReferralCode(params.get("ref") || params.get("referral"));
     if (fromQuery) {
       persistReferralCode(fromQuery);
       setReferralCode(fromQuery);
       return;
     }
-    // ?ref= vazio limpa indicação salva
-    if (hasRefParam) {
-      persistReferralCode("");
-      setReferralCode("");
-      return;
-    }
     setReferralCode(readStoredReferralCode());
   }, []);
-
-  function clearReferral() {
-    persistReferralCode("");
-    setReferralCode("");
-  }
 
   const form = useForm<SignupValues>({
     resolver: zodResolver(signupSchema),
@@ -356,18 +343,9 @@ export default function Signup() {
                     </div>
                   ) : null}
                   {referralCode ? (
-                    <div className="mt-3 inline-flex items-center gap-1.5 rounded-md border border-[#0B5CAB]/20 bg-[#0B5CAB]/8 py-1.5 pl-3 pr-1.5 text-xs font-semibold text-[#0B5CAB]">
-                      <Sparkles className="h-3.5 w-3.5 shrink-0" />
-                      <span>Indicação: {referralCode}</span>
-                      <button
-                        type="button"
-                        onClick={clearReferral}
-                        className="ml-0.5 inline-flex h-6 w-6 items-center justify-center rounded-md text-[#0B5CAB]/80 transition hover:bg-[#0B5CAB]/12 hover:text-[#0B5CAB]"
-                        aria-label="Remover indicação"
-                        title="Remover indicação"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
+                    <div className="mt-3 inline-flex items-center gap-2 rounded-md border border-[#0B5CAB]/20 bg-[#0B5CAB]/8 px-3 py-1.5 text-xs font-semibold text-[#0B5CAB]">
+                      <Sparkles className="h-3.5 w-3.5" />
+                      Indicação: {referralCode}
                     </div>
                   ) : null}
                 </div>
