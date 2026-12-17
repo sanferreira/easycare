@@ -10,8 +10,10 @@ import {
   timeClockLocations, timeClockEntries, timeClockAdjustmentRequests, timeClockAuditLogs, timeClockClosures,
   pharmacyItems, pharmacyLots, pharmacyMovements,
   servicePlans,
+  referralPartners,
   type User, type InsertUser,
   type Organization, type InsertOrganization,
+  type ReferralPartner, type InsertReferralPartner,
   type AppNotification, type InsertNotification,
   type PushSubscriptionRecord, type InsertPushSubscription,
   type AuditLog, type InsertAuditLog,
@@ -307,6 +309,14 @@ export interface IStorage {
   createOrganization(org: InsertOrganization): Promise<Organization>;
   updateOrganization(id: number, updates: Partial<InsertOrganization>): Promise<Organization>;
   deleteOrganization(id: number): Promise<void>;
+  getOrganizationsByReferralPartner(partnerId: number): Promise<Organization[]>;
+
+  // Referral partners
+  listReferralPartners(): Promise<Array<ReferralPartner & { signupCount: number }>>;
+  getReferralPartner(id: number): Promise<ReferralPartner | undefined>;
+  getReferralPartnerByCode(code: string): Promise<ReferralPartner | undefined>;
+  createReferralPartner(partner: InsertReferralPartner): Promise<ReferralPartner>;
+  updateReferralPartner(id: number, updates: Partial<InsertReferralPartner>): Promise<ReferralPartner>;
 
   // Users
   getSuperAdminByUsername(username: string): Promise<User | undefined>;
@@ -740,6 +750,70 @@ export class DatabaseStorage implements IStorage {
   }
   async deleteOrganization(id: number): Promise<void> {
     await db.delete(organizations).where(eq(organizations.id, id));
+  }
+
+  async getOrganizationsByReferralPartner(partnerId: number): Promise<Organization[]> {
+    return await db
+      .select()
+      .from(organizations)
+      .where(eq(organizations.referralPartnerId, partnerId))
+      .orderBy(desc(organizations.createdAt));
+  }
+
+  // --- Referral partners ---
+  async listReferralPartners(): Promise<Array<ReferralPartner & { signupCount: number }>> {
+    const partners = await db
+      .select()
+      .from(referralPartners)
+      .orderBy(asc(referralPartners.name));
+    if (partners.length === 0) return [];
+
+    const counts = await db
+      .select({
+        partnerId: organizations.referralPartnerId,
+        signupCount: sql<number>`count(*)::int`,
+      })
+      .from(organizations)
+      .where(sql`${organizations.referralPartnerId} is not null`)
+      .groupBy(organizations.referralPartnerId);
+
+    const countByPartner = new Map<number, number>();
+    for (const row of counts) {
+      if (row.partnerId != null) countByPartner.set(row.partnerId, Number(row.signupCount) || 0);
+    }
+
+    return partners.map((partner) => ({
+      ...partner,
+      signupCount: countByPartner.get(partner.id) ?? 0,
+    }));
+  }
+
+  async getReferralPartner(id: number): Promise<ReferralPartner | undefined> {
+    const [partner] = await db.select().from(referralPartners).where(eq(referralPartners.id, id));
+    return partner;
+  }
+
+  async getReferralPartnerByCode(code: string): Promise<ReferralPartner | undefined> {
+    const normalized = code.trim().toLowerCase();
+    if (!normalized) return undefined;
+    const [partner] = await db.select().from(referralPartners).where(eq(referralPartners.code, normalized));
+    return partner;
+  }
+
+  async createReferralPartner(partner: InsertReferralPartner): Promise<ReferralPartner> {
+    const [created] = await db.insert(referralPartners).values(partner).returning();
+    return created;
+  }
+
+  async updateReferralPartner(id: number, updates: Partial<InsertReferralPartner>): Promise<ReferralPartner> {
+    const safeUpdates = omitImmutableResourceFields(updates as Record<string, unknown>) as Partial<InsertReferralPartner>;
+    delete (safeUpdates as { code?: unknown }).code;
+    const [updated] = await db
+      .update(referralPartners)
+      .set(safeUpdates)
+      .where(eq(referralPartners.id, id))
+      .returning();
+    return updated;
   }
 
   // --- Users ---

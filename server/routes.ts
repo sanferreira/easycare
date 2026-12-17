@@ -21,6 +21,7 @@ import { getWebPushPublicKey, isWebPushConfigured, sendWebPushNotifications } fr
 import { sendSignupCommercialAlertEmail, sendSignupWelcomeEmail, sendPasswordResetEmail } from "./email";
 import { resolveAppPublicUrl } from "./app-url";
 import { registerCommercialRoutes, loadCommercialAccountPayload } from "./commercial-routes";
+import { normalizeReferralCode, registerReferralRoutes } from "./referral-routes";
 import { formatCentsBRL } from "@shared/commercial";
 import {
   DEFAULT_ENVIRONMENT_SETTINGS,
@@ -2871,6 +2872,17 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     console.error("[easycare] falha ao registrar commercial hub routes", error);
   }
 
+  try {
+    registerReferralRoutes(app, {
+      requireAuth,
+      requireSuperAdmin,
+      logAudit,
+    });
+    console.log("[easycare] referral routes registered");
+  } catch (error) {
+    console.error("[easycare] falha ao registrar referral routes", error);
+  }
+
   // Fallback explícito: garante GET/PUT commercial mesmo se o registro acima falhar
   app.get("/api/organizations/:id/commercial", requireAuth, requireSuperAdmin, async (req, res) => {
     try {
@@ -3409,6 +3421,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       .regex(/^[a-zA-Z0-9._-]+$/, "Use apenas letras, números, ponto, hífen ou underline no usuário."),
     password: z.string().min(8, "A senha deve ter pelo menos 8 caracteres.").max(128),
     paymentMethod: z.enum(["stripe"]).default("stripe").optional(),
+    referralCode: z.string().trim().max(40).optional().nullable(),
   });
 
   app.post("/api/public/signup", publicSignupRateLimiter, async (req, res) => {
@@ -3433,6 +3446,15 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       const billingMethod = "stripe" as const;
       const manualBillingDueDay = null;
 
+      const requestedReferralCode = normalizeReferralCode(input.referralCode);
+      const referralPartner = requestedReferralCode
+        ? await storage.getReferralPartnerByCode(requestedReferralCode)
+        : undefined;
+      const resolvedReferral =
+        referralPartner && referralPartner.active !== false
+          ? { partnerId: referralPartner.id, code: referralPartner.code }
+          : null;
+
       const organization = await storage.createOrganization({
         name: input.organizationName,
         cnpj: normalizedCnpj,
@@ -3446,6 +3468,8 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         manualAccessUntil: trialEndsAt,
         paymentGraceDays: DEFAULT_PAYMENT_GRACE_DAYS,
         lifecycleStage: "trial",
+        referralPartnerId: resolvedReferral?.partnerId ?? null,
+        referralCode: resolvedReferral?.code ?? null,
       });
       createdOrganizationId = organization.id;
 
@@ -3474,8 +3498,13 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       await storage.createCommercialActivity({
         organizationId: organization.id,
         type: "system",
-        body: `Signup self-service (Stripe cartão/boleto). Trial até ${trialEndsAt.toLocaleDateString("pt-BR")}.`,
+        body: resolvedReferral
+          ? `Signup self-service (Stripe cartão/boleto). Trial até ${trialEndsAt.toLocaleDateString("pt-BR")}. Indicação: ${resolvedReferral.code}.`
+          : `Signup self-service (Stripe cartão/boleto). Trial até ${trialEndsAt.toLocaleDateString("pt-BR")}.`,
         actorUserId: user.id,
+        metadata: resolvedReferral
+          ? JSON.stringify({ referralPartnerId: resolvedReferral.partnerId, referralCode: resolvedReferral.code })
+          : null,
       });
       const checkIn = new Date();
       checkIn.setDate(checkIn.getDate() + 2);
@@ -3511,12 +3540,16 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         entityType: "organization",
         entityId: organization.id,
         organizationId: organization.id,
-        message: `${organization.name} iniciou teste grátis self-service (Stripe cartão/boleto).`,
+        message: resolvedReferral
+          ? `${organization.name} iniciou teste grátis self-service (indicação ${resolvedReferral.code}).`
+          : `${organization.name} iniciou teste grátis self-service (Stripe cartão/boleto).`,
         metadata: {
           adminUserId: user.id,
           paymentMethod: billingMethod,
           trialDays,
           trialEndsAt: trialEndsAt.toISOString(),
+          referralPartnerId: resolvedReferral?.partnerId ?? null,
+          referralCode: resolvedReferral?.code ?? null,
         },
       });
 

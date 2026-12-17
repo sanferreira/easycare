@@ -115,6 +115,7 @@ function Router() {
       {/* <Route path="/premium" component={PremiumLandingPage} /> */}
       <Route path="/login" component={Login} />
       <Route path="/signup" component={Signup} />
+      <Route path="/cadastro" component={Signup} />
       <Route path="/esqueci-a-senha" component={ForgotPassword} />
       <Route path="/redefinir-senha" component={ResetPassword} />
       <Route path="/termos" component={TermsPage} />

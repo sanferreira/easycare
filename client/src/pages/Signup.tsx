@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
@@ -12,6 +12,7 @@ import {
   MessageCircle,
   Rocket,
   ShieldCheck,
+  Sparkles,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -61,6 +62,33 @@ type SignupResponse = {
 const inputClassName =
   "h-11 rounded-md border-[#C7D6E6] bg-white px-3.5 text-[15px] text-[#05203C] placeholder:text-[#93A3B7] focus-visible:border-[#0B5CAB] focus-visible:ring-4 focus-visible:ring-[#0B5CAB]/12 focus-visible:ring-offset-0";
 
+const REFERRAL_STORAGE_KEY = "easycare.referralCode";
+
+function normalizeReferralCode(value: string | null | undefined): string {
+  return String(value ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, "")
+    .slice(0, 40);
+}
+
+function readStoredReferralCode(): string {
+  try {
+    return normalizeReferralCode(window.localStorage.getItem(REFERRAL_STORAGE_KEY));
+  } catch {
+    return "";
+  }
+}
+
+function persistReferralCode(code: string) {
+  try {
+    if (code) window.localStorage.setItem(REFERRAL_STORAGE_KEY, code);
+    else window.localStorage.removeItem(REFERRAL_STORAGE_KEY);
+  } catch {
+    // ignore storage failures
+  }
+}
+
 async function parseSignupResponse(res: Response): Promise<SignupResponse> {
   const payload = await res.json().catch(() => null);
   if (!res.ok) {
@@ -72,10 +100,22 @@ async function parseSignupResponse(res: Response): Promise<SignupResponse> {
 export default function Signup() {
   const { toast } = useToast();
   const [, setLocation] = useLocation();
+  const [referralCode, setReferralCode] = useState("");
   const supportUrl = useMemo(
     () => buildSupportWhatsappUrl("Olá! Quero ajuda para começar meu teste grátis do EasyCare."),
     [],
   );
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const fromQuery = normalizeReferralCode(params.get("ref") || params.get("referral"));
+    if (fromQuery) {
+      persistReferralCode(fromQuery);
+      setReferralCode(fromQuery);
+      return;
+    }
+    setReferralCode(readStoredReferralCode());
+  }, []);
 
   const form = useForm<SignupValues>({
     resolver: zodResolver(signupSchema),
@@ -93,7 +133,7 @@ export default function Signup() {
   });
 
   const signupMutation = useMutation({
-    mutationFn: async (values: SignupValues) => {
+    mutationFn: async (values: SignupValues & { referralCode?: string }) => {
       const { confirmPassword: _confirmPassword, ...payload } = values;
       const res = await fetch("/api/public/signup", {
         method: "POST",
@@ -104,6 +144,7 @@ export default function Signup() {
       return parseSignupResponse(res);
     },
     onSuccess: (data) => {
+      persistReferralCode("");
       queryClient.clear();
       if (data.user) {
         queryClient.setQueryData(["auth-user"], data.user);
@@ -127,6 +168,7 @@ export default function Signup() {
     signupMutation.mutate({
       ...values,
       username: values.username.trim().toLowerCase(),
+      referralCode: referralCode || undefined,
     });
   }
 
@@ -215,6 +257,12 @@ export default function Signup() {
                   <p className="mt-2 max-w-full break-words text-sm leading-6 text-[#65758B]">
                     Preencha os dados e escolha a forma de pagamento para depois do trial.
                   </p>
+                  {referralCode ? (
+                    <div className="mt-3 inline-flex items-center gap-2 rounded-md border border-[#0B5CAB]/20 bg-[#0B5CAB]/8 px-3 py-1.5 text-xs font-semibold text-[#0B5CAB]">
+                      <Sparkles className="h-3.5 w-3.5" />
+                      Indicação: {referralCode}
+                    </div>
+                  ) : null}
                 </div>
 
                 <Form {...form}>

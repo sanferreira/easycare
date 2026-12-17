@@ -33,12 +33,13 @@ import {
 } from "@/components/ui/select";
 import {
   AlertTriangle, Ban, Building2, CheckSquare, ChevronDown, ChevronRight, Clock3, CreditCard,
-  ExternalLink, Eye, EyeOff, Gift, History, Mail, MessageCircle, Pencil, Plus, Power, RefreshCw, Search,
+  ExternalLink, Eye, EyeOff, Gift, History, Mail, Megaphone, MessageCircle, Pencil, Plus, Power, RefreshCw, Search,
   ShieldCheck, Sparkles, StickyNote, Trash2, UnlockKeyhole, UserPlus, Users,
 } from "lucide-react";
 import { fetchAddressByCep, formatCepAddressLine } from "@/lib/cep";
 import { digitsOnly, maskCep, maskCnpj, maskPhoneBR } from "@/lib/masks";
 import { cn } from "@/lib/utils";
+import { ReferralPartnersPanel } from "@/components/admin/ReferralPartnersPanel";
 
 type OrgStatus = "active" | "inactive" | "restricted";
 
@@ -1277,6 +1278,7 @@ function OrgCard({ org, onboarding }: { org: Organization; onboarding?: Organiza
 }
 
 export default function Admin() {
+  const [hubSection, setHubSection] = useState<"contas" | "indicacoes">("contas");
   const [showAddOrg, setShowAddOrg] = useState(false);
   const [showInactive, setShowInactive] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
@@ -1288,6 +1290,8 @@ export default function Admin() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
+    const section = params.get("section");
+    if (section === "indicacoes") setHubSection("indicacoes");
     const queue = params.get("queue") as SubscriptionFilter | null;
     if (queue && ["needs_action", "trial_ending", "billing_risk", "vitalicio", "trialing", "active", "past_due", "none", "problem", "all"].includes(queue)) {
       setSubscriptionFilter(queue);
@@ -1297,6 +1301,8 @@ export default function Admin() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
+    if (hubSection === "indicacoes") params.set("section", "indicacoes");
+    else params.delete("section");
     if (subscriptionFilter === "all") {
       params.delete("queue");
     } else {
@@ -1309,7 +1315,7 @@ export default function Admin() {
     if (`${window.location.pathname}${window.location.search}` !== path) {
       window.history.replaceState(null, "", path);
     }
-  }, [subscriptionFilter, ownerMeOnly]);
+  }, [hubSection, subscriptionFilter, ownerMeOnly]);
 
   const { data: commercialKpis } = useQuery({
     queryKey: ["/api/admin/commercial-kpis"],
@@ -1566,29 +1572,59 @@ export default function Admin() {
               className="text-3xl font-semibold tracking-tight text-foreground"
               style={{ fontFamily: "var(--font-display)" }}
             >
-              Contas
+              {hubSection === "indicacoes" ? "Indicações" : "Contas"}
             </h1>
             <p className="max-w-xl text-sm text-muted-foreground">
-              Hub comercial EasyCare — customer success, cobrança e implantação.
+              {hubSection === "indicacoes"
+                ? "Influenciadores e origem dos signups — ainda sem comissão Stripe."
+                : "Hub comercial EasyCare — customer success, cobrança e implantação."}
             </p>
+            <div className="mt-3 inline-flex rounded-xl border border-border/60 bg-background/70 p-1">
+              <Button
+                type="button"
+                variant={hubSection === "contas" ? "default" : "ghost"}
+                size="sm"
+                className="h-8 rounded-lg gap-1.5"
+                onClick={() => setHubSection("contas")}
+              >
+                <Building2 className="h-3.5 w-3.5" />
+                Contas
+              </Button>
+              <Button
+                type="button"
+                variant={hubSection === "indicacoes" ? "default" : "ghost"}
+                size="sm"
+                className="h-8 rounded-lg gap-1.5"
+                onClick={() => setHubSection("indicacoes")}
+              >
+                <Megaphone className="h-3.5 w-3.5" />
+                Indicações
+              </Button>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant={ownerMeOnly ? "default" : "outline"}
-              size="sm"
-              className="h-9 rounded-lg"
-              onClick={() => setOwnerMeOnly((v) => !v)}
-            >
-              Minha fila{organizationStats.myAccountsAtRisk ? ` (${organizationStats.myAccountsAtRisk})` : ""}
-            </Button>
-            <Button onClick={() => setShowAddOrg(true)} className="h-9 gap-2 rounded-lg" data-testid="button-add-org">
-              <Plus className="h-4 w-4" />
-              Nova Organização
-            </Button>
-          </div>
+          {hubSection === "contas" ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant={ownerMeOnly ? "default" : "outline"}
+                size="sm"
+                className="h-9 rounded-lg"
+                onClick={() => setOwnerMeOnly((v) => !v)}
+              >
+                Minha fila{organizationStats.myAccountsAtRisk ? ` (${organizationStats.myAccountsAtRisk})` : ""}
+              </Button>
+              <Button onClick={() => setShowAddOrg(true)} className="h-9 gap-2 rounded-lg" data-testid="button-add-org">
+                <Plus className="h-4 w-4" />
+                Nova Organização
+              </Button>
+            </div>
+          ) : null}
         </div>
       </div>
 
+      {hubSection === "indicacoes" ? (
+        <ReferralPartnersPanel />
+      ) : (
+      <>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-7">
         {[
           { label: "Ativos", value: organizationStats.active, desc: `${organizationStats.total} contas no total`, icon: Building2, color: "#059669" },
@@ -2244,6 +2280,8 @@ export default function Admin() {
           </div>
         </DialogContent>
       </Dialog>
+      </>
+      )}
     </div>
   );
 }

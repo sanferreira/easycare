@@ -658,6 +658,14 @@ export default function AdminAccount() {
                 {org.customPlanEnabled && (
                   <Badge className="border-violet-200 bg-violet-100 text-violet-800">Acordo especial</Badge>
                 )}
+                {(org.referralPartner?.name || org.referralCode) && (
+                  <Badge className="border-sky-200 bg-sky-50 text-sky-800">
+                    Indicado por {org.referralPartner?.name || org.referralCode}
+                    {org.referralPartner?.code || org.referralCode
+                      ? ` (${org.referralPartner?.code || org.referralCode})`
+                      : ""}
+                  </Badge>
+                )}
               </div>
               <p className="text-sm text-muted-foreground">
                 {org.email || "sem e-mail"} · {org.phone ? maskPhoneBR(org.phone) : "sem telefone"} · CNPJ {org.cnpj || "—"}

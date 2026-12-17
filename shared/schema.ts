@@ -43,8 +43,23 @@ export const organizations = pgTable("organizations", {
   customPlanInterval: text("custom_plan_interval").default("month"), // month | year
   customPlanIntervalCount: integer("custom_plan_interval_count").default(1),
   customPlanPatientLimit: integer("custom_plan_patient_limit"),
+  // Referral / influenciadores
+  referralPartnerId: integer("referral_partner_id"),
+  referralCode: text("referral_code"),
   createdAt: timestamp("created_at").defaultNow(),
 });
+
+// ===== REFERRAL PARTNERS (influenciadores) =====
+export const referralPartners = pgTable("referral_partners", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  code: text("code").notNull(),
+  active: boolean("active").notNull().default(true),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => ({
+  codeUniqueIdx: uniqueIndex("referral_partners_code_unique_idx").on(table.code),
+}));
 
 // ===== COMMERCIAL CONTACTS (EasyCare SaaS accounts) =====
 export const commercialContacts = pgTable("commercial_contacts", {
@@ -709,7 +724,7 @@ export const crmOpportunities = pgTable("crm_opportunities", {
 });
 
 // ===== RELATIONS =====
-export const organizationsRelations = relations(organizations, ({ many }) => ({
+export const organizationsRelations = relations(organizations, ({ many, one }) => ({
   users: many(users),
   notifications: many(notifications),
   residents: many(residents),
@@ -727,6 +742,14 @@ export const organizationsRelations = relations(organizations, ({ many }) => ({
   timeClockAdjustmentRequests: many(timeClockAdjustmentRequests),
   timeClockAuditLogs: many(timeClockAuditLogs),
   timeClockClosures: many(timeClockClosures),
+  referralPartner: one(referralPartners, {
+    fields: [organizations.referralPartnerId],
+    references: [referralPartners.id],
+  }),
+}));
+
+export const referralPartnersRelations = relations(referralPartners, ({ many }) => ({
+  organizations: many(organizations),
 }));
 
 export const commercialContactsRelations = relations(commercialContacts, ({ one }) => ({
@@ -899,6 +922,7 @@ export const crmOpportunitiesRelations = relations(crmOpportunities, ({ one }) =
 
 // ===== INSERT SCHEMAS (server use) =====
 export const insertOrganizationSchema = createInsertSchema(organizations).omit({ id: true, createdAt: true });
+export const insertReferralPartnerSchema = createInsertSchema(referralPartners).omit({ id: true, createdAt: true });
 export const insertUserSchema = createInsertSchema(users).omit({ id: true });
 export const insertNotificationSchema = createInsertSchema(notifications).omit({ id: true, createdAt: true });
 export const insertPushSubscriptionSchema = createInsertSchema(pushSubscriptions).omit({ id: true, createdAt: true });
@@ -982,6 +1006,8 @@ export const timeClockAdjustmentRequestFormSchema = createInsertSchema(timeClock
 
 // ===== TYPES =====
 export type Organization = typeof organizations.$inferSelect;
+export type ReferralPartner = typeof referralPartners.$inferSelect;
+export type InsertReferralPartner = z.infer<typeof insertReferralPartnerSchema>;
 export type User = typeof users.$inferSelect;
 export type AppNotification = typeof notifications.$inferSelect;
 export type PushSubscriptionRecord = typeof pushSubscriptions.$inferSelect;

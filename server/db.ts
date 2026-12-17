@@ -550,6 +550,83 @@ export async function ensureDatabaseCompatibility() {
       ON patient_documents (organization_id, resident_id, created_at);
   `);
 
+  // ===== Equipe: status operacional, formação, fardamento, documentos =====
+  await pool.query(`
+    ALTER TABLE staff
+      ADD COLUMN IF NOT EXISTS workforce_status text NOT NULL DEFAULT 'contratado',
+      ADD COLUMN IF NOT EXISTS formation text,
+      ADD COLUMN IF NOT EXISTS uniform_size text;
+  `);
+
+  await pool.query(`
+    ALTER TABLE residents
+      ADD COLUMN IF NOT EXISTS preferred_staff_id_1 integer,
+      ADD COLUMN IF NOT EXISTS preferred_staff_id_2 integer,
+      ADD COLUMN IF NOT EXISTS preferred_staff_id_3 integer;
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS staff_documents (
+      id serial PRIMARY KEY,
+      organization_id integer NOT NULL,
+      staff_id integer NOT NULL,
+      title text NOT NULL,
+      subtitle text,
+      category text NOT NULL DEFAULT 'contrato',
+      file_name text NOT NULL,
+      file_type text,
+      file_size integer,
+      file_data text NOT NULL,
+      created_by_user_id integer,
+      created_at timestamp DEFAULT now()
+    );
+  `);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS staff_documents_org_staff_idx
+      ON staff_documents (organization_id, staff_id, created_at);
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS approved_processes (
+      id serial PRIMARY KEY,
+      organization_id integer NOT NULL,
+      candidate_name text NOT NULL,
+      phone text,
+      email text,
+      formation text,
+      uniform_size text,
+      notes text,
+      status text NOT NULL DEFAULT 'aprovado',
+      approved_at timestamp DEFAULT now(),
+      converted_staff_id integer,
+      created_at timestamp DEFAULT now()
+    );
+  `);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS approved_processes_org_idx ON approved_processes (organization_id);
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS agenda_reminders (
+      id serial PRIMARY KEY,
+      organization_id integer NOT NULL,
+      title text NOT NULL,
+      description text,
+      category text NOT NULL DEFAULT 'geral',
+      due_at timestamp NOT NULL,
+      notify_at timestamp,
+      status text NOT NULL DEFAULT 'pending',
+      assigned_staff_id integer,
+      related_resident_id integer,
+      created_by_user_id integer,
+      completed_at timestamp,
+      created_at timestamp DEFAULT now()
+    );
+  `);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS agenda_reminders_org_due_idx ON agenda_reminders (organization_id, due_at);
+  `);
+
   await pool.query(`
     ALTER TABLE IF EXISTS medical_records
       ADD COLUMN IF NOT EXISTS staff_id integer,
@@ -695,6 +772,7 @@ export async function ensureDatabaseCompatibility() {
       id serial PRIMARY KEY,
       organization_id integer NOT NULL,
       staff_id integer,
+      resident_id integer,
       title text NOT NULL,
       category text NOT NULL DEFAULT 'staff',
       reference_month text,
@@ -713,6 +791,7 @@ export async function ensureDatabaseCompatibility() {
   await pool.query(`
     ALTER TABLE IF EXISTS accounts_payable
       ADD COLUMN IF NOT EXISTS staff_id integer,
+      ADD COLUMN IF NOT EXISTS resident_id integer,
       ADD COLUMN IF NOT EXISTS title text,
       ADD COLUMN IF NOT EXISTS category text DEFAULT 'staff',
       ADD COLUMN IF NOT EXISTS reference_month text,
@@ -725,6 +804,11 @@ export async function ensureDatabaseCompatibility() {
       ADD COLUMN IF NOT EXISTS payment_method text,
       ADD COLUMN IF NOT EXISTS notes text,
       ADD COLUMN IF NOT EXISTS created_at timestamp DEFAULT now();
+  `);
+
+  await pool.query(`
+    ALTER TABLE IF EXISTS contracts
+      ADD COLUMN IF NOT EXISTS discount real DEFAULT 0;
   `);
 
   await pool.query(`
@@ -1065,5 +1149,71 @@ export async function ensureDatabaseCompatibility() {
       AND btrim(strength) <> ''
       AND strength_value IS NULL
       AND btrim(strength) ~ '^[0-9]+([.,][0-9]+)?';
+  `);
+
+  // ===== Referral partners (influenciadores) =====
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS referral_partners (
+      id serial PRIMARY KEY,
+      name text NOT NULL,
+      code text NOT NULL,
+      active boolean NOT NULL DEFAULT true,
+      notes text,
+      created_at timestamp DEFAULT now()
+    );
+  `);
+  await pool.query(`
+    CREATE UNIQUE INDEX IF NOT EXISTS referral_partners_code_unique_idx
+      ON referral_partners (code);
+  `);
+  await pool.query(`
+    ALTER TABLE IF EXISTS organizations
+      ADD COLUMN IF NOT EXISTS referral_partner_id integer,
+      ADD COLUMN IF NOT EXISTS referral_code text;
+  `);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS organizations_referral_partner_idx
+      ON organizations (referral_partner_id);
+  `);
+
+  // ===== Service plans (catálogo editável pela org) =====
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS service_plans (
+      id serial PRIMARY KEY,
+      organization_id integer NOT NULL,
+      code text NOT NULL,
+      name text NOT NULL,
+      description text,
+      hours_label text,
+      recurrence text NOT NULL DEFAULT 'recorrente',
+      base_value real,
+      active boolean NOT NULL DEFAULT true,
+      sort_order integer NOT NULL DEFAULT 0,
+      created_at timestamp DEFAULT now()
+    );
+  `);
+  await pool.query(`
+    CREATE UNIQUE INDEX IF NOT EXISTS service_plans_org_code_idx
+      ON service_plans (organization_id, code);
+  `);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS service_plans_org_idx
+      ON service_plans (organization_id);
+  `);
+
+  // Seed Standard/Premium/VIP for orgs that still have none
+  await pool.query(`
+    INSERT INTO service_plans (organization_id, code, name, description, recurrence, sort_order, active)
+    SELECT o.id, d.code, d.name, d.description, 'recorrente', d.sort_order, true
+    FROM organizations o
+    CROSS JOIN (
+      VALUES
+        ('standard', 'Standard', 'Plano padrão', 0),
+        ('premium', 'Premium', 'Plano intermediário', 1),
+        ('vip', 'VIP', 'Plano completo', 2)
+    ) AS d(code, name, description, sort_order)
+    WHERE NOT EXISTS (
+      SELECT 1 FROM service_plans sp WHERE sp.organization_id = o.id
+    );
   `);
 }

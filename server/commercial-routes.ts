@@ -90,11 +90,23 @@ export async function loadCommercialAccountPayload(orgId: number) {
       }),
   ]);
 
+  const referralPartner = organization.referralPartnerId
+    ? await storage.getReferralPartner(organization.referralPartnerId).catch(() => undefined)
+    : undefined;
+
   return {
     organization: {
       ...organization,
       tags: parseTags(organization.tags),
       orgStatus: resolveOrgStatus(organization),
+      referralPartner: referralPartner
+        ? {
+            id: referralPartner.id,
+            name: referralPartner.name,
+            code: referralPartner.code,
+            active: referralPartner.active,
+          }
+        : null,
     },
     contacts,
     activities,
