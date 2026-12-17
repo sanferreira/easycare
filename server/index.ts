@@ -5,6 +5,7 @@ import { serveStatic } from "./static";
 import { createServer } from "http";
 import helmet from "helmet";
 import { ensureDatabaseCompatibility } from "./db";
+import { csrfOriginGuard } from "./csrf";
 
 if (!process.env.TZ) {
   process.env.TZ = "America/Sao_Paulo";
@@ -21,19 +22,42 @@ if (process.env.NODE_ENV === "production") {
 
 app.use(
   helmet({
-    contentSecurityPolicy: false,
+    // CSP básica: bloqueia object/embed e restringe base; scripts same-origin.
+    // Mantém flexível para Vite/assets sem quebrar a UI atual.
+    contentSecurityPolicy: {
+      useDefaults: true,
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'"],
+        styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
+        fontSrc: ["'self'", "https://fonts.gstatic.com", "data:"],
+        imgSrc: ["'self'", "data:", "blob:", "https:"],
+        connectSrc: ["'self'", "https:", "wss:", "ws:"],
+        objectSrc: ["'none'"],
+        baseUri: ["'self'"],
+        frameAncestors: ["'self'"],
+        formAction: ["'self'"],
+      },
+    },
     crossOriginEmbedderPolicy: false,
   }),
 );
 
 const stripeWebhookPath = "/api/stripe/webhook";
+const isLargeJsonUploadPath = (path: string) =>
+  /\/documents(?:\/|$)/.test(path)
+  || path.includes("/patient-documents")
+  || path.includes("/staff-documents");
 
 app.use(stripeWebhookPath, express.raw({ type: "application/json", limit: "2mb" }));
 app.use((req, res, next) => {
   if (req.path === stripeWebhookPath) return next();
-  return express.json({ limit: "25mb" })(req, res, next);
+  // Limite padrão baixo; uploads de documentos mantêm 25mb.
+  const limit = isLargeJsonUploadPath(req.path) ? "25mb" : "256kb";
+  return express.json({ limit })(req, res, next);
 });
-app.use(express.urlencoded({ extended: false, limit: "25mb" }));
+app.use(express.urlencoded({ extended: false, limit: "256kb" }));
+app.use(csrfOriginGuard);
 
 app.use("/api", (_req, res, next) => {
   res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
@@ -91,7 +115,9 @@ app.use((req, res, next) => {
 
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
     const status = err.status || err.statusCode || 500;
-    const message = err.message || "Internal Server Error";
+    const rawMessage = err.message || "Internal Server Error";
+    // Não vaza detalhes internos (SQL/Stripe/stack) em 5xx.
+    const message = status >= 500 ? "Erro interno do servidor." : rawMessage;
 
     res.status(status).json({ message });
     console.error(err);
@@ -112,8 +138,12 @@ app.use((req, res, next) => {
   // this serves both the API and the client.
   // It is the only port that is not firewalled.
   const port = parseInt(process.env.PORT || "5000", 10);
-  httpServer.listen(port, "0.0.0.0", () => {
-    log(`serving on port ${port}`);
+  // Em desenvolvimento, preferir localhost para não expor o Vite na rede local.
+  const listenHost =
+    process.env.LISTEN_HOST
+    || (process.env.NODE_ENV === "production" ? "0.0.0.0" : "127.0.0.1");
+  httpServer.listen(port, listenHost, () => {
+    log(`serving on ${listenHost}:${port}`);
     log("commercial hub: GET /api/organizations/:id/commercial");
   });
 })();

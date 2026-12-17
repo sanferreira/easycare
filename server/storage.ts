@@ -1,10 +1,15 @@
 import { db } from "./db";
 import {
+  staffDocuments, approvedProcesses, agendaReminders,
+  type StaffDocument, type InsertStaffDocument,
+  type ApprovedProcess, type InsertApprovedProcess, type UpdateApprovedProcessRequest,
+  type AgendaReminder, type InsertAgendaReminder, type UpdateAgendaReminderRequest,
   users, organizations, notifications, pushSubscriptions, auditLogs, residents, medications, staff, occurrences, shiftAssignments,
   medicalRecords, comorbidities, familyMembers, patientDocuments, contracts, monthlyFees, accountsPayable, medicationAdministrations, crmOpportunities,
   commercialContacts, commercialActivities, commercialTasks, manualBillingCycles,
   timeClockLocations, timeClockEntries, timeClockAdjustmentRequests, timeClockAuditLogs, timeClockClosures,
   pharmacyItems, pharmacyLots, pharmacyMovements,
+  servicePlans,
   type User, type InsertUser,
   type Organization, type InsertOrganization,
   type AppNotification, type InsertNotification,
@@ -26,6 +31,7 @@ import {
   type PharmacyItem, type InsertPharmacyItem, type UpdatePharmacyItemRequest,
   type PharmacyLot, type InsertPharmacyLot, type UpdatePharmacyLotRequest,
   type PharmacyMovement, type InsertPharmacyMovement,
+  type ServicePlan, type InsertServicePlan, type UpdateServicePlanRequest,
   type CrmOpportunity, type InsertCrmOpportunity, type UpdateCrmOpportunityRequest,
   type CommercialContact, type InsertCommercialContact,
   type CommercialActivity, type InsertCommercialActivity,
@@ -40,7 +46,7 @@ import {
 } from "@shared/schema";
 import { eq, like, desc, sql, and, gte, lte, ilike, asc, inArray, getTableColumns, isNull, or } from "drizzle-orm";
 import { aliasedTable } from "drizzle-orm/alias";
-import { hashPassword, isPasswordHash } from "./security";
+import { hashPassword, isPasswordHash, omitImmutableResourceFields } from "./security";
 import { syncPharmacyStockForAdministration } from "./pharmacy-stock";
 
 const normalizePortalUsername = (username: string) => username.trim().toLowerCase();
@@ -391,6 +397,24 @@ export interface IStorage {
   createPatientDocument(document: InsertPatientDocument): Promise<PatientDocument>;
   deletePatientDocument(orgId: number, id: number): Promise<void>;
 
+  // Staff documents
+  getStaffDocuments(orgId: number, staffId: number): Promise<StaffDocument[]>;
+  createStaffDocument(document: InsertStaffDocument): Promise<StaffDocument>;
+  deleteStaffDocument(orgId: number, id: number): Promise<void>;
+
+  // Approved processes
+  listApprovedProcesses(orgId: number): Promise<ApprovedProcess[]>;
+  getApprovedProcess(orgId: number, id: number): Promise<ApprovedProcess | undefined>;
+  createApprovedProcess(process: InsertApprovedProcess): Promise<ApprovedProcess>;
+  updateApprovedProcess(orgId: number, id: number, updates: UpdateApprovedProcessRequest): Promise<ApprovedProcess | undefined>;
+  deleteApprovedProcess(orgId: number, id: number): Promise<void>;
+
+  // Agenda reminders
+  listAgendaReminders(orgId: number): Promise<AgendaReminder[]>;
+  createAgendaReminder(reminder: InsertAgendaReminder): Promise<AgendaReminder>;
+  updateAgendaReminder(orgId: number, id: number, updates: UpdateAgendaReminderRequest): Promise<AgendaReminder | undefined>;
+  deleteAgendaReminder(orgId: number, id: number): Promise<void>;
+
   // Comorbidities
   getComorbidities(orgId: number, residentId: number): Promise<Comorbidity[]>;
   createComorbidity(comorbidity: InsertComorbidity): Promise<Comorbidity>;
@@ -500,6 +524,13 @@ export interface IStorage {
   getTimeClockClosure(orgId: number, referenceMonth: string): Promise<TimeClockClosure | undefined>;
   createTimeClockClosure(closure: InsertTimeClockClosure): Promise<TimeClockClosure>;
   updateTimeClockClosure(orgId: number, id: number, updates: UpdateTimeClockClosureRequest): Promise<TimeClockClosure>;
+
+  // Service plans
+  listServicePlans(orgId: number): Promise<ServicePlan[]>;
+  ensureDefaultServicePlans(orgId: number): Promise<ServicePlan[]>;
+  createServicePlan(plan: InsertServicePlan): Promise<ServicePlan>;
+  updateServicePlan(orgId: number, id: number, updates: UpdateServicePlanRequest): Promise<ServicePlan | undefined>;
+  deleteServicePlan(orgId: number, id: number): Promise<void>;
 
   // Contracts
   getContracts(orgId: number, residentId?: number): Promise<(Contract & { residentName?: string })[]>;
@@ -703,7 +734,8 @@ export class DatabaseStorage implements IStorage {
     return newOrg;
   }
   async updateOrganization(id: number, updates: Partial<InsertOrganization>): Promise<Organization> {
-    const [updated] = await db.update(organizations).set(updates).where(eq(organizations.id, id)).returning();
+    const safeUpdates = omitImmutableResourceFields(updates as Record<string, unknown>) as Partial<InsertOrganization>;
+    const [updated] = await db.update(organizations).set(safeUpdates).where(eq(organizations.id, id)).returning();
     return updated;
   }
   async deleteOrganization(id: number): Promise<void> {
@@ -888,10 +920,21 @@ export class DatabaseStorage implements IStorage {
       .where(eq(pushSubscriptions.endpoint, subscription.endpoint));
 
     if (existing) {
+      // Não permite sequestrar endpoint de outro usuário/tenant.
+      if (
+        existing.userId !== subscription.userId
+        || existing.organizationId !== subscription.organizationId
+      ) {
+        throw new Error("Endpoint Push já registrado para outro usuário.");
+      }
       const [updated] = await db
         .update(pushSubscriptions)
         .set(payload)
-        .where(eq(pushSubscriptions.id, existing.id))
+        .where(and(
+          eq(pushSubscriptions.id, existing.id),
+          eq(pushSubscriptions.userId, subscription.userId),
+          eq(pushSubscriptions.organizationId, subscription.organizationId),
+        ))
         .returning();
       return updated;
     }
@@ -1174,7 +1217,8 @@ export class DatabaseStorage implements IStorage {
     return newResident;
   }
   async updateResident(orgId: number, id: number, updates: UpdateResidentRequest): Promise<Resident> {
-    const [updated] = await db.update(residents).set(updates).where(and(eq(residents.id, id), eq(residents.organizationId, orgId))).returning();
+    const safeUpdates = omitImmutableResourceFields(updates as Record<string, unknown>) as UpdateResidentRequest;
+    const [updated] = await db.update(residents).set(safeUpdates).where(and(eq(residents.id, id), eq(residents.organizationId, orgId))).returning();
     return updated;
   }
   async deleteResident(orgId: number, id: number): Promise<void> {
@@ -1262,7 +1306,9 @@ export class DatabaseStorage implements IStorage {
     return newMember;
   }
   async updateFamilyMember(orgId: number, id: number, updates: Partial<InsertFamilyMember>): Promise<FamilyMember> {
-    const payload: Partial<InsertFamilyMember> = { ...updates };
+    const payload: Partial<InsertFamilyMember> = omitImmutableResourceFields(
+      updates as Record<string, unknown>,
+    ) as Partial<InsertFamilyMember>;
     if (typeof payload.portalUsername === "string") {
       const normalizedUsername = normalizePortalUsername(payload.portalUsername);
       payload.portalUsername = normalizedUsername || null;
@@ -1270,6 +1316,23 @@ export class DatabaseStorage implements IStorage {
     if (typeof payload.portalPassword === "string") {
       const normalizedPassword = payload.portalPassword.trim();
       payload.portalPassword = normalizedPassword ? hashPassword(normalizedPassword) : null;
+    }
+    // residentId só é aceito se pertencer à mesma organização.
+    if (payload.residentId != null) {
+      const residentId = Number(payload.residentId);
+      if (!Number.isInteger(residentId) || residentId <= 0) {
+        delete payload.residentId;
+      } else {
+        const [resident] = await db
+          .select({ id: residents.id })
+          .from(residents)
+          .where(and(eq(residents.id, residentId), eq(residents.organizationId, orgId)))
+          .limit(1);
+        if (!resident) {
+          throw new Error("Paciente inválido para esta organização.");
+        }
+        payload.residentId = residentId;
+      }
     }
 
     const [updated] = await db.update(familyMembers).set(payload).where(and(eq(familyMembers.id, id), eq(familyMembers.organizationId, orgId))).returning();
@@ -1302,6 +1365,72 @@ export class DatabaseStorage implements IStorage {
       .where(and(eq(patientDocuments.id, id), eq(patientDocuments.organizationId, orgId)));
   }
 
+  // --- Staff Documents ---
+  async getStaffDocuments(orgId: number, staffId: number): Promise<StaffDocument[]> {
+    return await db
+      .select()
+      .from(staffDocuments)
+      .where(and(
+        eq(staffDocuments.organizationId, orgId),
+        eq(staffDocuments.staffId, staffId),
+      ))
+      .orderBy(desc(staffDocuments.createdAt), desc(staffDocuments.id));
+  }
+
+  async createStaffDocument(document: InsertStaffDocument): Promise<StaffDocument> {
+    const [created] = await db.insert(staffDocuments).values(document).returning();
+    return created;
+  }
+
+  async deleteStaffDocument(orgId: number, id: number): Promise<void> {
+    await db
+      .delete(staffDocuments)
+      .where(and(eq(staffDocuments.id, id), eq(staffDocuments.organizationId, orgId)));
+  }
+
+  // --- Approved Processes ---
+  async listApprovedProcesses(orgId: number): Promise<ApprovedProcess[]> {
+    return db.select().from(approvedProcesses).where(eq(approvedProcesses.organizationId, orgId)).orderBy(desc(approvedProcesses.approvedAt));
+  }
+
+  async getApprovedProcess(orgId: number, id: number): Promise<ApprovedProcess | undefined> {
+    const [row] = await db.select().from(approvedProcesses).where(and(eq(approvedProcesses.organizationId, orgId), eq(approvedProcesses.id, id)));
+    return row;
+  }
+
+  async createApprovedProcess(process: InsertApprovedProcess): Promise<ApprovedProcess> {
+    const [row] = await db.insert(approvedProcesses).values(process).returning();
+    return row;
+  }
+
+  async updateApprovedProcess(orgId: number, id: number, updates: UpdateApprovedProcessRequest): Promise<ApprovedProcess | undefined> {
+    const [row] = await db.update(approvedProcesses).set(updates).where(and(eq(approvedProcesses.organizationId, orgId), eq(approvedProcesses.id, id))).returning();
+    return row;
+  }
+
+  async deleteApprovedProcess(orgId: number, id: number): Promise<void> {
+    await db.delete(approvedProcesses).where(and(eq(approvedProcesses.organizationId, orgId), eq(approvedProcesses.id, id)));
+  }
+
+  // --- Agenda Reminders ---
+  async listAgendaReminders(orgId: number): Promise<AgendaReminder[]> {
+    return db.select().from(agendaReminders).where(eq(agendaReminders.organizationId, orgId)).orderBy(asc(agendaReminders.dueAt));
+  }
+
+  async createAgendaReminder(reminder: InsertAgendaReminder): Promise<AgendaReminder> {
+    const [row] = await db.insert(agendaReminders).values(reminder).returning();
+    return row;
+  }
+
+  async updateAgendaReminder(orgId: number, id: number, updates: UpdateAgendaReminderRequest): Promise<AgendaReminder | undefined> {
+    const [row] = await db.update(agendaReminders).set(updates).where(and(eq(agendaReminders.organizationId, orgId), eq(agendaReminders.id, id))).returning();
+    return row;
+  }
+
+  async deleteAgendaReminder(orgId: number, id: number): Promise<void> {
+    await db.delete(agendaReminders).where(and(eq(agendaReminders.organizationId, orgId), eq(agendaReminders.id, id)));
+  }
+
   // --- Comorbidities ---
   async getComorbidities(orgId: number, residentId: number): Promise<Comorbidity[]> {
     return await db.select().from(comorbidities)
@@ -1313,7 +1442,9 @@ export class DatabaseStorage implements IStorage {
     return newC;
   }
   async updateComorbidity(orgId: number, id: number, updates: Partial<InsertComorbidity>): Promise<Comorbidity> {
-    const [updated] = await db.update(comorbidities).set(updates).where(and(eq(comorbidities.id, id), eq(comorbidities.organizationId, orgId))).returning();
+    const safeUpdates = omitImmutableResourceFields(updates as Record<string, unknown>) as Partial<InsertComorbidity>;
+    delete (safeUpdates as { residentId?: unknown }).residentId;
+    const [updated] = await db.update(comorbidities).set(safeUpdates).where(and(eq(comorbidities.id, id), eq(comorbidities.organizationId, orgId))).returning();
     return updated;
   }
   async deleteComorbidity(orgId: number, id: number): Promise<void> {
@@ -1343,7 +1474,9 @@ export class DatabaseStorage implements IStorage {
     return newRecord;
   }
   async updateMedicalRecord(orgId: number, id: number, updates: Partial<InsertMedicalRecord>): Promise<MedicalRecord> {
-    const [updated] = await db.update(medicalRecords).set(updates).where(and(eq(medicalRecords.id, id), eq(medicalRecords.organizationId, orgId))).returning();
+    const safeUpdates = omitImmutableResourceFields(updates as Record<string, unknown>) as Partial<InsertMedicalRecord>;
+    delete (safeUpdates as { residentId?: unknown }).residentId;
+    const [updated] = await db.update(medicalRecords).set(safeUpdates).where(and(eq(medicalRecords.id, id), eq(medicalRecords.organizationId, orgId))).returning();
     return updated;
   }
   async deleteMedicalRecord(orgId: number, id: number): Promise<void> {
@@ -1373,14 +1506,17 @@ export class DatabaseStorage implements IStorage {
       unitsPerDose: medications.unitsPerDose,
       stockScope: medications.stockScope,
       residentName: residents.name,
-    }).from(medications).leftJoin(residents, eq(medications.residentId, residents.id)).where(and(...filters)).orderBy(medications.name) as any;
+    }).from(medications)
+      .leftJoin(residents, and(eq(medications.residentId, residents.id), eq(residents.organizationId, orgId)))
+      .where(and(...filters)).orderBy(medications.name) as any;
   }
   async createMedication(medication: InsertMedication): Promise<Medication> {
     const [newMed] = await db.insert(medications).values(medication).returning();
     return newMed;
   }
   async updateMedication(orgId: number, id: number, updates: UpdateMedicationRequest): Promise<Medication> {
-    const [updated] = await db.update(medications).set(updates).where(and(eq(medications.id, id), eq(medications.organizationId, orgId))).returning();
+    const safeUpdates = omitImmutableResourceFields(updates as Record<string, unknown>) as UpdateMedicationRequest;
+    const [updated] = await db.update(medications).set(safeUpdates).where(and(eq(medications.id, id), eq(medications.organizationId, orgId))).returning();
     return updated;
   }
   async deleteMedication(orgId: number, id: number): Promise<void> {
@@ -1407,9 +1543,9 @@ export class DatabaseStorage implements IStorage {
       administeredByName: sql<string>`coalesce(${staff.name}, ${users.name})`,
     }).from(medicationAdministrations)
       .leftJoin(medications, eq(medicationAdministrations.medicationId, medications.id))
-      .leftJoin(residents, eq(medicationAdministrations.residentId, residents.id))
+      .leftJoin(residents, and(eq(medicationAdministrations.residentId, residents.id), eq(residents.organizationId, orgId)))
       .leftJoin(users, eq(medicationAdministrations.staffId, users.id))
-      .leftJoin(staff, eq(medicationAdministrations.staffId, staff.id))
+      .leftJoin(staff, and(eq(medicationAdministrations.staffId, staff.id), eq(staff.organizationId, orgId)))
       .where(and(...filters))
       .orderBy(desc(medicationAdministrations.administeredAt)) as any;
   }
@@ -1557,7 +1693,7 @@ export class DatabaseStorage implements IStorage {
       })
       .from(pharmacyLots)
       .leftJoin(pharmacyItems, eq(pharmacyLots.itemId, pharmacyItems.id))
-      .leftJoin(residents, eq(pharmacyLots.residentId, residents.id))
+      .leftJoin(residents, and(eq(pharmacyLots.residentId, residents.id), eq(residents.organizationId, orgId)))
       .where(and(...filters))
       .orderBy(
         sql`${pharmacyLots.expiryDate} ASC NULLS LAST`,
@@ -1725,7 +1861,7 @@ export class DatabaseStorage implements IStorage {
       .from(pharmacyMovements)
       .leftJoin(pharmacyItems, eq(pharmacyMovements.itemId, pharmacyItems.id))
       .leftJoin(pharmacyLots, eq(pharmacyMovements.lotId, pharmacyLots.id))
-      .leftJoin(residents, eq(pharmacyMovements.residentId, residents.id))
+      .leftJoin(residents, and(eq(pharmacyMovements.residentId, residents.id), eq(residents.organizationId, orgId)))
       .where(and(...filters))
       .orderBy(desc(pharmacyMovements.occurredAt), desc(pharmacyMovements.id))
       .limit(opts?.limit && opts.limit > 0 ? Math.min(opts.limit, 500) : 200) as any;
@@ -1762,7 +1898,7 @@ export class DatabaseStorage implements IStorage {
       })
       .from(pharmacyLots)
       .leftJoin(pharmacyItems, eq(pharmacyLots.itemId, pharmacyItems.id))
-      .leftJoin(residents, eq(pharmacyLots.residentId, residents.id))
+      .leftJoin(residents, and(eq(pharmacyLots.residentId, residents.id), eq(residents.organizationId, orgId)))
       .where(
         and(
           eq(pharmacyLots.organizationId, orgId),
@@ -1817,7 +1953,8 @@ export class DatabaseStorage implements IStorage {
     return newStaff;
   }
   async updateStaff(orgId: number, id: number, updates: UpdateStaffRequest): Promise<StaffMember> {
-    const [updated] = await db.update(staff).set(updates).where(and(eq(staff.id, id), eq(staff.organizationId, orgId))).returning();
+    const safeUpdates = omitImmutableResourceFields(updates as Record<string, unknown>) as UpdateStaffRequest;
+    const [updated] = await db.update(staff).set(safeUpdates).where(and(eq(staff.id, id), eq(staff.organizationId, orgId))).returning();
     return updated;
   }
   async deleteStaff(orgId: number, id: number): Promise<void> {
@@ -1841,14 +1978,19 @@ export class DatabaseStorage implements IStorage {
       resolvedAt: occurrences.resolvedAt,
       createdAt: occurrences.createdAt,
       residentName: residents.name,
-    }).from(occurrences).leftJoin(residents, eq(occurrences.residentId, residents.id)).where(and(...filters)).orderBy(desc(occurrences.createdAt)) as any;
+    }).from(occurrences)
+      .leftJoin(residents, and(eq(occurrences.residentId, residents.id), eq(residents.organizationId, orgId)))
+      .where(and(...filters)).orderBy(desc(occurrences.createdAt)) as any;
   }
   async createOccurrence(occurrence: InsertOccurrence): Promise<Occurrence> {
     const [newOcc] = await db.insert(occurrences).values(occurrence).returning();
     return newOcc;
   }
   async updateOccurrence(orgId: number, id: number, updates: UpdateOccurrenceRequest): Promise<Occurrence> {
-    const [updated] = await db.update(occurrences).set(updates).where(and(eq(occurrences.id, id), eq(occurrences.organizationId, orgId))).returning();
+    const safeUpdates = omitImmutableResourceFields(updates as Record<string, unknown>) as UpdateOccurrenceRequest;
+    delete (safeUpdates as { residentId?: unknown }).residentId;
+    delete (safeUpdates as { authorId?: unknown }).authorId;
+    const [updated] = await db.update(occurrences).set(safeUpdates).where(and(eq(occurrences.id, id), eq(occurrences.organizationId, orgId))).returning();
     return updated;
   }
   async deleteOccurrence(orgId: number, id: number): Promise<boolean> {
@@ -1885,8 +2027,8 @@ export class DatabaseStorage implements IStorage {
       residentName: residents.name,
       staffName: staff.name,
     }).from(shiftAssignments)
-      .leftJoin(residents, eq(shiftAssignments.residentId, residents.id))
-      .leftJoin(staff, eq(shiftAssignments.staffId, staff.id))
+      .leftJoin(residents, and(eq(shiftAssignments.residentId, residents.id), eq(residents.organizationId, orgId)))
+      .leftJoin(staff, and(eq(shiftAssignments.staffId, staff.id), eq(staff.organizationId, orgId)))
       .where(and(...filters))
       .orderBy(desc(shiftAssignments.startTime)) as any;
   }
@@ -1940,7 +2082,7 @@ export class DatabaseStorage implements IStorage {
         locationAddress: timeClockLocations.address,
       })
       .from(timeClockEntries)
-      .leftJoin(staff, eq(timeClockEntries.staffId, staff.id))
+      .leftJoin(staff, and(eq(timeClockEntries.staffId, staff.id), eq(staff.organizationId, orgId)))
       .leftJoin(timeClockLocations, eq(timeClockEntries.locationId, timeClockLocations.id))
       .where(and(...filters))
       .orderBy(desc(timeClockEntries.eventTime));
@@ -1984,7 +2126,7 @@ export class DatabaseStorage implements IStorage {
         reviewedByName: reviewedUsers.name,
       })
       .from(timeClockAdjustmentRequests)
-      .leftJoin(staff, eq(timeClockAdjustmentRequests.staffId, staff.id))
+      .leftJoin(staff, and(eq(timeClockAdjustmentRequests.staffId, staff.id), eq(staff.organizationId, orgId)))
       .leftJoin(requestedUsers, eq(timeClockAdjustmentRequests.requestedByUserId, requestedUsers.id))
       .leftJoin(reviewedUsers, eq(timeClockAdjustmentRequests.reviewedByUserId, reviewedUsers.id))
       .where(and(...filters))
@@ -2029,7 +2171,7 @@ export class DatabaseStorage implements IStorage {
         performedByName: users.name,
       })
       .from(timeClockAuditLogs)
-      .leftJoin(staff, eq(timeClockAuditLogs.staffId, staff.id))
+      .leftJoin(staff, and(eq(timeClockAuditLogs.staffId, staff.id), eq(staff.organizationId, orgId)))
       .leftJoin(users, eq(timeClockAuditLogs.performedByUserId, users.id))
       .where(and(...filters))
       .orderBy(desc(timeClockAuditLogs.createdAt)) as any;
@@ -2055,6 +2197,45 @@ export class DatabaseStorage implements IStorage {
     return updated;
   }
 
+  // --- Service plans ---
+  async listServicePlans(orgId: number): Promise<ServicePlan[]> {
+    return db
+      .select()
+      .from(servicePlans)
+      .where(eq(servicePlans.organizationId, orgId))
+      .orderBy(asc(servicePlans.sortOrder), asc(servicePlans.name));
+  }
+
+  async ensureDefaultServicePlans(orgId: number): Promise<ServicePlan[]> {
+    const existing = await this.listServicePlans(orgId);
+    if (existing.length > 0) return existing;
+    const defaults: InsertServicePlan[] = [
+      { organizationId: orgId, code: "standard", name: "Standard", description: "Plano padrão", recurrence: "recorrente", sortOrder: 0, active: true },
+      { organizationId: orgId, code: "premium", name: "Premium", description: "Plano intermediário", recurrence: "recorrente", sortOrder: 1, active: true },
+      { organizationId: orgId, code: "vip", name: "VIP", description: "Plano completo", recurrence: "recorrente", sortOrder: 2, active: true },
+    ];
+    await db.insert(servicePlans).values(defaults);
+    return this.listServicePlans(orgId);
+  }
+
+  async createServicePlan(plan: InsertServicePlan): Promise<ServicePlan> {
+    const [row] = await db.insert(servicePlans).values(plan).returning();
+    return row;
+  }
+
+  async updateServicePlan(orgId: number, id: number, updates: UpdateServicePlanRequest): Promise<ServicePlan | undefined> {
+    const [row] = await db
+      .update(servicePlans)
+      .set(updates)
+      .where(and(eq(servicePlans.organizationId, orgId), eq(servicePlans.id, id)))
+      .returning();
+    return row;
+  }
+
+  async deleteServicePlan(orgId: number, id: number): Promise<void> {
+    await db.delete(servicePlans).where(and(eq(servicePlans.organizationId, orgId), eq(servicePlans.id, id)));
+  }
+
   // --- Contracts ---
   async getContracts(orgId: number, residentId?: number): Promise<(Contract & { residentName?: string })[]> {
     const filters: any[] = [eq(contracts.organizationId, orgId)];
@@ -2065,6 +2246,7 @@ export class DatabaseStorage implements IStorage {
       residentId: contracts.residentId,
       plan: contracts.plan,
       monthlyValue: contracts.monthlyValue,
+      discount: contracts.discount,
       startDate: contracts.startDate,
       endDate: contracts.endDate,
       status: contracts.status,
@@ -2073,7 +2255,9 @@ export class DatabaseStorage implements IStorage {
       notes: contracts.notes,
       createdAt: contracts.createdAt,
       residentName: residents.name,
-    }).from(contracts).leftJoin(residents, eq(contracts.residentId, residents.id)).where(and(...filters)).orderBy(desc(contracts.createdAt)) as any;
+    }).from(contracts)
+      .leftJoin(residents, and(eq(contracts.residentId, residents.id), eq(residents.organizationId, orgId)))
+      .where(and(...filters)).orderBy(desc(contracts.createdAt)) as any;
   }
   async getContract(orgId: number, id: number): Promise<Contract | undefined> {
     const [contract] = await db.select().from(contracts).where(and(eq(contracts.id, id), eq(contracts.organizationId, orgId)));
@@ -2084,7 +2268,9 @@ export class DatabaseStorage implements IStorage {
     return newContract;
   }
   async updateContract(orgId: number, id: number, updates: UpdateContractRequest): Promise<Contract> {
-    const [updated] = await db.update(contracts).set(updates).where(and(eq(contracts.id, id), eq(contracts.organizationId, orgId))).returning();
+    const safeUpdates = omitImmutableResourceFields(updates as Record<string, unknown>) as UpdateContractRequest;
+    delete (safeUpdates as { residentId?: unknown }).residentId;
+    const [updated] = await db.update(contracts).set(safeUpdates).where(and(eq(contracts.id, id), eq(contracts.organizationId, orgId))).returning();
     return updated;
   }
   async deleteContract(orgId: number, id: number): Promise<void> {
@@ -2118,14 +2304,19 @@ export class DatabaseStorage implements IStorage {
       notes: monthlyFees.notes,
       createdAt: monthlyFees.createdAt,
       residentName: residents.name,
-    }).from(monthlyFees).leftJoin(residents, eq(monthlyFees.residentId, residents.id)).where(and(...filters)).orderBy(desc(monthlyFees.dueDate)) as any;
+    }).from(monthlyFees)
+      .leftJoin(residents, and(eq(monthlyFees.residentId, residents.id), eq(residents.organizationId, orgId)))
+      .where(and(...filters)).orderBy(desc(monthlyFees.dueDate)) as any;
   }
   async createMonthlyFee(fee: InsertMonthlyFee): Promise<MonthlyFee> {
     const [newFee] = await db.insert(monthlyFees).values(fee).returning();
     return newFee;
   }
   async updateMonthlyFee(orgId: number, id: number, updates: UpdateMonthlyFeeRequest): Promise<MonthlyFee> {
-    const [updated] = await db.update(monthlyFees).set(updates).where(and(eq(monthlyFees.id, id), eq(monthlyFees.organizationId, orgId))).returning();
+    const safeUpdates = omitImmutableResourceFields(updates as Record<string, unknown>) as UpdateMonthlyFeeRequest;
+    delete (safeUpdates as { residentId?: unknown }).residentId;
+    delete (safeUpdates as { contractId?: unknown }).contractId;
+    const [updated] = await db.update(monthlyFees).set(safeUpdates).where(and(eq(monthlyFees.id, id), eq(monthlyFees.organizationId, orgId))).returning();
     return updated;
   }
   async deleteMonthlyFee(orgId: number, id: number): Promise<void> {
@@ -2136,7 +2327,7 @@ export class DatabaseStorage implements IStorage {
   async getAccountsPayable(
     orgId: number,
     query?: { staffId?: number; status?: string; referenceMonth?: string },
-  ): Promise<(AccountPayable & { staffName?: string })[]> {
+  ): Promise<(AccountPayable & { staffName?: string; residentName?: string })[]> {
     const filters: any[] = [eq(accountsPayable.organizationId, orgId)];
     if (query?.staffId) filters.push(eq(accountsPayable.staffId, query.staffId));
     if (query?.status) filters.push(eq(accountsPayable.status, query.status));
@@ -2146,6 +2337,7 @@ export class DatabaseStorage implements IStorage {
       id: accountsPayable.id,
       organizationId: accountsPayable.organizationId,
       staffId: accountsPayable.staffId,
+      residentId: accountsPayable.residentId,
       title: accountsPayable.title,
       category: accountsPayable.category,
       referenceMonth: accountsPayable.referenceMonth,
@@ -2159,19 +2351,22 @@ export class DatabaseStorage implements IStorage {
       notes: accountsPayable.notes,
       createdAt: accountsPayable.createdAt,
       staffName: staff.name,
+      residentName: residents.name,
     }).from(accountsPayable)
-      .leftJoin(staff, eq(accountsPayable.staffId, staff.id))
+      .leftJoin(staff, and(eq(accountsPayable.staffId, staff.id), eq(staff.organizationId, orgId)))
+      .leftJoin(residents, and(eq(accountsPayable.residentId, residents.id), eq(residents.organizationId, orgId)))
       .where(and(...filters))
       .orderBy(desc(accountsPayable.dueDate)) as any;
   }
   async getAccountPayable(
     orgId: number,
     id: number,
-  ): Promise<(AccountPayable & { staffName?: string }) | undefined> {
+  ): Promise<(AccountPayable & { staffName?: string; residentName?: string }) | undefined> {
     const [payable] = await db.select({
       id: accountsPayable.id,
       organizationId: accountsPayable.organizationId,
       staffId: accountsPayable.staffId,
+      residentId: accountsPayable.residentId,
       title: accountsPayable.title,
       category: accountsPayable.category,
       referenceMonth: accountsPayable.referenceMonth,
@@ -2185,8 +2380,10 @@ export class DatabaseStorage implements IStorage {
       notes: accountsPayable.notes,
       createdAt: accountsPayable.createdAt,
       staffName: staff.name,
+      residentName: residents.name,
     }).from(accountsPayable)
-      .leftJoin(staff, eq(accountsPayable.staffId, staff.id))
+      .leftJoin(staff, and(eq(accountsPayable.staffId, staff.id), eq(staff.organizationId, orgId)))
+      .leftJoin(residents, and(eq(accountsPayable.residentId, residents.id), eq(residents.organizationId, orgId)))
       .where(and(eq(accountsPayable.organizationId, orgId), eq(accountsPayable.id, id))) as any;
     return payable;
   }
@@ -2199,9 +2396,12 @@ export class DatabaseStorage implements IStorage {
     id: number,
     updates: UpdateAccountPayableRequest,
   ): Promise<AccountPayable> {
+    const safeUpdates = omitImmutableResourceFields(updates as Record<string, unknown>) as UpdateAccountPayableRequest;
+    delete (safeUpdates as { residentId?: unknown }).residentId;
+    delete (safeUpdates as { staffId?: unknown }).staffId;
     const [updated] = await db
       .update(accountsPayable)
-      .set(updates)
+      .set(safeUpdates)
       .where(and(eq(accountsPayable.id, id), eq(accountsPayable.organizationId, orgId)))
       .returning();
     return updated;
@@ -2307,7 +2507,7 @@ export class DatabaseStorage implements IStorage {
       ownerStaffName: staff.name,
     }).from(crmOpportunities)
       .leftJoin(users, eq(crmOpportunities.ownerId, users.id))
-      .leftJoin(staff, eq(crmOpportunities.ownerStaffId, staff.id))
+      .leftJoin(staff, and(eq(crmOpportunities.ownerStaffId, staff.id), eq(staff.organizationId, orgId)))
       .where(and(...filters))
       .orderBy(asc(crmOpportunities.position), desc(crmOpportunities.createdAt)) as any;
   }
@@ -2357,7 +2557,7 @@ export class DatabaseStorage implements IStorage {
       ownerStaffName: staff.name,
     }).from(crmOpportunities)
       .leftJoin(users, eq(crmOpportunities.ownerId, users.id))
-      .leftJoin(staff, eq(crmOpportunities.ownerStaffId, staff.id))
+      .leftJoin(staff, and(eq(crmOpportunities.ownerStaffId, staff.id), eq(staff.organizationId, orgId)))
       .where(and(...filters))
       .orderBy(asc(crmOpportunities.position), desc(crmOpportunities.createdAt))
       .limit(pageSize)
@@ -2405,7 +2605,7 @@ export class DatabaseStorage implements IStorage {
       ownerStaffName: staff.name,
     }).from(crmOpportunities)
       .leftJoin(users, eq(crmOpportunities.ownerId, users.id))
-      .leftJoin(staff, eq(crmOpportunities.ownerStaffId, staff.id))
+      .leftJoin(staff, and(eq(crmOpportunities.ownerStaffId, staff.id), eq(staff.organizationId, orgId)))
       .where(and(eq(crmOpportunities.organizationId, orgId), eq(crmOpportunities.id, id))) as any;
     return opportunity;
   }
@@ -2421,9 +2621,10 @@ export class DatabaseStorage implements IStorage {
     id: number,
     updates: UpdateCrmOpportunityRequest,
   ): Promise<CrmOpportunity> {
+    const safeUpdates = omitImmutableResourceFields(updates as Record<string, unknown>) as UpdateCrmOpportunityRequest;
     const [updated] = await db
       .update(crmOpportunities)
-      .set({ ...updates, updatedAt: new Date() })
+      .set({ ...safeUpdates, updatedAt: new Date() })
       .where(and(eq(crmOpportunities.id, id), eq(crmOpportunities.organizationId, orgId)))
       .returning();
     return updated;

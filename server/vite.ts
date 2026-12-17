@@ -12,7 +12,8 @@ export async function setupVite(server: Server, app: Express) {
   const serverOptions = {
     middlewareMode: true,
     hmr: { server, path: "/vite-hmr" },
-    allowedHosts: true as const,
+    // Evita DNS rebinding / exposição ampla do Vite em dev.
+    allowedHosts: ["localhost", "127.0.0.1"] as string[],
   };
 
   const vite = await createViteServer({

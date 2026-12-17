@@ -8,6 +8,9 @@ export const MODULE_ROUTE_VALUES = [
   "/ponto-eletronico",
   "/occurrences",
   "/financeiro",
+  "/planos",
+  "/processos",
+  "/agenda",
   "/crm",
   "/environment",
   "/audit",
@@ -34,21 +37,35 @@ export const APP_ROLE_VALUES = [
 export type AppRole = (typeof APP_ROLE_VALUES)[number];
 
 export const DEFAULT_ROLE_ROUTES: Record<string, ModuleRoute[]> = {
-  admin: ["/", "/residents", "/prontuario", "/farmacia", "/staff", "/escalas", "/ponto-eletronico", "/occurrences", "/financeiro", "/crm", "/environment", "/audit"],
+  admin: ["/", "/residents", "/prontuario", "/farmacia", "/staff", "/escalas", "/ponto-eletronico", "/occurrences", "/financeiro", "/planos", "/processos", "/agenda", "/crm", "/environment", "/audit"],
   enfermeiro: ["/", "/residents", "/prontuario", "/farmacia", "/escalas", "/ponto-eletronico", "/occurrences"],
   medico: ["/", "/residents", "/prontuario", "/farmacia", "/ponto-eletronico", "/occurrences"],
   tecnico_enfermagem: ["/", "/residents", "/prontuario", "/farmacia", "/escalas", "/ponto-eletronico", "/occurrences"],
   cuidador: ["/", "/residents", "/escalas", "/ponto-eletronico", "/occurrences"],
   fisioterapeuta: ["/", "/residents", "/prontuario", "/ponto-eletronico", "/occurrences"],
   nutricionista: ["/", "/residents", "/prontuario", "/ponto-eletronico", "/occurrences"],
-  recepcionista: ["/", "/residents", "/escalas", "/ponto-eletronico", "/occurrences", "/financeiro"],
-  administrativo: ["/", "/residents", "/escalas", "/ponto-eletronico", "/occurrences", "/financeiro", "/audit"],
+  recepcionista: ["/", "/residents", "/escalas", "/ponto-eletronico", "/occurrences", "/financeiro", "/planos", "/processos", "/agenda"],
+  administrativo: ["/", "/residents", "/escalas", "/ponto-eletronico", "/occurrences", "/financeiro", "/planos", "/processos", "/agenda", "/audit"],
   staff: ["/", "/residents", "/ponto-eletronico", "/occurrences"],
 };
 
-export const DEFAULT_ROLE_EDIT_ROUTES: Record<string, ModuleRoute[]> = Object.fromEntries(
-  Object.entries(DEFAULT_ROLE_ROUTES).map(([role, routes]) => [role, [...routes] as ModuleRoute[]]),
-);
+/**
+ * Permissões de edição por papel (defaults).
+ * Não espelha mais 1:1 as rotas de visualização — evita que cuidador/staff
+ * excluam pacientes ou alterem prontuário só por ter acesso de leitura.
+ */
+export const DEFAULT_ROLE_EDIT_ROUTES: Record<string, ModuleRoute[]> = {
+  admin: [...DEFAULT_ROLE_ROUTES.admin],
+  enfermeiro: ["/", "/residents", "/prontuario", "/farmacia", "/escalas", "/ponto-eletronico", "/occurrences"],
+  medico: ["/", "/residents", "/prontuario", "/farmacia", "/ponto-eletronico", "/occurrences"],
+  tecnico_enfermagem: ["/", "/residents", "/prontuario", "/farmacia", "/escalas", "/ponto-eletronico", "/occurrences"],
+  cuidador: ["/", "/occurrences", "/escalas", "/ponto-eletronico"],
+  fisioterapeuta: ["/", "/residents", "/prontuario", "/ponto-eletronico", "/occurrences"],
+  nutricionista: ["/", "/residents", "/prontuario", "/ponto-eletronico", "/occurrences"],
+  recepcionista: ["/", "/residents", "/escalas", "/ponto-eletronico", "/occurrences", "/financeiro", "/planos", "/processos", "/agenda"],
+  administrativo: ["/", "/residents", "/escalas", "/ponto-eletronico", "/occurrences", "/financeiro", "/planos", "/processos", "/agenda", "/audit"],
+  staff: ["/", "/ponto-eletronico", "/occurrences"],
+};
 
 export const DEFAULT_STAFF_ROLE_OPTIONS = [
   { value: "cuidador", label: "Cuidador" },

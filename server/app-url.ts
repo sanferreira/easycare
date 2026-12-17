@@ -29,11 +29,18 @@ export function resolveAppPublicUrl(req?: Pick<Request, "protocol" | "get"> | nu
   const configured = process.env.APP_PUBLIC_URL?.trim().replace(/\/+$/, "") || "";
   const isDev = (process.env.NODE_ENV || "development") !== "production";
 
+  // Em produção, nunca confiar no Host do request (evita envenenamento de links).
+  if (!isDev) {
+    if (configured) return configured;
+    console.warn("[app-url] APP_PUBLIC_URL não definido em produção.");
+    return "http://localhost:5000";
+  }
+
   if (req) {
     const host = req.get("host")?.trim();
     if (host) {
       const requestUrl = trimTrailingSlash(`${req.protocol}://${host}`);
-      if (isDev && configured && isRemoteHttpUrl(configured)) {
+      if (configured && isRemoteHttpUrl(configured)) {
         return requestUrl;
       }
       if (!configured) return requestUrl;

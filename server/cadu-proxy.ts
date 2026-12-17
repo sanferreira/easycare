@@ -1,4 +1,5 @@
 import type { Express, Request, Response } from "express";
+import rateLimit from "express-rate-limit";
 
 function caduUpstream(): string {
   // Preferir localhost quando Karina roda no mesmo servidor (evita hairpin/CORS).
@@ -11,48 +12,85 @@ function caduUpstream(): string {
     .replace(/\/+$/, "");
 }
 
-function clientIp(req: Request): string {
-  const forwarded = String(req.headers["x-forwarded-for"] ?? "")
-    .split(",")
-    .map((part) => part.trim())
-    .filter(Boolean)[0];
-  const realIp = String(req.headers["x-real-ip"] ?? "").trim();
-  const raw = forwarded || realIp || req.ip || req.socket.remoteAddress || "";
-  return String(raw).replace(/^::ffff:/, "").slice(0, 64);
+/** Paths permitidos no upstream Cadu (sem path traversal). */
+const CADU_PATH_ALLOWLIST = /^\/session(?:\/[A-Za-z0-9_-]+(?:\/messages)?)?\/?$/;
+
+const caduRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 120,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Muitas requisições ao Cadu. Tente novamente em alguns minutos." },
+});
+
+function sanitizeCaduPath(rawUrl: string): string | null {
+  // req.url inclui query string; separamos e validamos só o pathname.
+  const pathOnly = String(rawUrl || "/").split("?")[0] || "/";
+  if (pathOnly.includes("..") || pathOnly.includes("%2e") || pathOnly.includes("%2E")) {
+    return null;
+  }
+  let decoded = pathOnly;
+  try {
+    decoded = decodeURIComponent(pathOnly);
+  } catch {
+    return null;
+  }
+  if (decoded.includes("..")) return null;
+  const normalized = decoded.startsWith("/") ? decoded : `/${decoded}`;
+  if (!CADU_PATH_ALLOWLIST.test(normalized)) return null;
+  return normalized.replace(/\/+$/, "") || "/session";
 }
 
 export function registerCaduProxy(app: Express): void {
-  app.use("/api/cadu", async (req: Request, res: Response) => {
+  app.use("/api/cadu", caduRateLimiter, async (req: Request, res: Response) => {
+    const safePath = sanitizeCaduPath(req.url || "/");
+    if (!safePath) {
+      return res.status(400).json({ error: "Caminho Cadu inválido." });
+    }
+
+    const method = req.method.toUpperCase();
+    if (!["GET", "HEAD", "POST", "OPTIONS"].includes(method)) {
+      return res.status(405).json({ error: "Método não permitido." });
+    }
+
+    if (method === "OPTIONS") {
+      return res.status(204).end();
+    }
+
     const upstream = caduUpstream();
-    const target = `${upstream}/api/cadu${req.url}`;
+    const target = `${upstream}/api/cadu${safePath}`;
 
     try {
       const headers: Record<string, string> = {
         Accept: "application/json",
-        "X-Forwarded-For": clientIp(req),
-        "X-Real-IP": clientIp(req),
+        // Usa o IP resolvido pelo Express (trust proxy), nunca headers spoofáveis do cliente.
+        "X-Forwarded-For": String(req.ip || "").replace(/^::ffff:/, "").slice(0, 64),
+        "X-Real-IP": String(req.ip || "").replace(/^::ffff:/, "").slice(0, 64),
       };
       if (req.headers["user-agent"]) {
-        headers["User-Agent"] = String(req.headers["user-agent"]);
-      }
-      if (req.headers["content-type"]) {
-        headers["Content-Type"] = String(req.headers["content-type"]);
+        headers["User-Agent"] = String(req.headers["user-agent"]).slice(0, 512);
       }
 
       const init: RequestInit = {
-        method: req.method,
+        method,
         headers,
       };
 
-      if (req.method !== "GET" && req.method !== "HEAD" && req.method !== "OPTIONS") {
+      if (method === "POST") {
         init.body = JSON.stringify(req.body ?? {});
-        headers["Content-Type"] = headers["Content-Type"] || "application/json";
+        headers["Content-Type"] = "application/json";
       }
 
       const response = await fetch(target, init);
       const text = await response.text();
-      const contentType = response.headers.get("content-type");
-      if (contentType) res.setHeader("Content-Type", contentType);
+      // Força JSON para evitar XSS refletido se o upstream devolver HTML.
+      const upstreamType = response.headers.get("content-type") || "";
+      if (upstreamType.includes("application/json") || text.trim().startsWith("{") || text.trim().startsWith("[")) {
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+      } else {
+        res.setHeader("Content-Type", "text/plain; charset=utf-8");
+      }
+      res.setHeader("X-Content-Type-Options", "nosniff");
       res.status(response.status).send(text);
     } catch (error) {
       console.error("[cadu-proxy]", error);

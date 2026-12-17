@@ -8,7 +8,14 @@ import connectPgSimple from "connect-pg-simple";
 import rateLimit from "express-rate-limit";
 import Stripe from "stripe";
 import type { InsertNotification, Medication, SessionUser } from "@shared/schema";
-import { verifyPassword } from "./security";
+import {
+  assertSafeDocumentDataUrl,
+  assertSafePushEndpoint,
+  isAllowedDocumentMimeType,
+  omitImmutableResourceFields,
+  safeEqualString,
+  verifyPassword,
+} from "./security";
 import { pool } from "./db";
 import { getWebPushPublicKey, isWebPushConfigured, sendWebPushNotifications } from "./web-push";
 import { sendSignupCommercialAlertEmail, sendSignupWelcomeEmail, sendPasswordResetEmail } from "./email";
@@ -87,23 +94,41 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     },
   }));
 
-  const createLoginRateLimiter = () =>
+  const createLoginRateLimiter = (keyPrefix: string) =>
     rateLimit({
       windowMs: 15 * 60 * 1000,
       max: 10,
       standardHeaders: true,
       legacyHeaders: false,
       skipSuccessfulRequests: true,
+      validate: false,
+      // Limita por IP + identidade tentada (usuário/CNPJ), não só por IP.
+      keyGenerator: (req) => {
+        const username = String(req.body?.username || req.body?.login || "")
+          .trim()
+          .toLowerCase()
+          .slice(0, 80);
+        const cnpj = String(req.body?.organizationCnpj || req.body?.cnpj || "")
+          .replace(/\D/g, "")
+          .slice(0, 14);
+        return `${keyPrefix}:${req.ip || "unknown"}:${cnpj}:${username}`;
+      },
       message: { message: "Muitas tentativas de login. Tente novamente em alguns minutos." },
     });
 
-  const authLoginRateLimiter = createLoginRateLimiter();
-  const familyLoginRateLimiter = createLoginRateLimiter();
+  const authLoginRateLimiter = createLoginRateLimiter("auth-login");
+  const familyLoginRateLimiter = createLoginRateLimiter("family-login");
   const passwordResetRateLimiter = rateLimit({
     windowMs: 60 * 60 * 1000,
     max: 8,
     standardHeaders: true,
     legacyHeaders: false,
+    validate: false,
+    keyGenerator: (req) => {
+      const username = String(req.body?.username || "").trim().toLowerCase().slice(0, 80);
+      const cnpj = String(req.body?.organizationCnpj || "").replace(/\D/g, "").slice(0, 14);
+      return `pwd-reset:${req.ip || "unknown"}:${cnpj}:${username}`;
+    },
     message: { message: "Muitas tentativas de redefinição. Tente novamente em alguns minutos." },
   });
   const publicSignupRateLimiter = rateLimit({
@@ -112,6 +137,20 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     standardHeaders: true,
     legacyHeaders: false,
     message: { message: "Muitas tentativas de cadastro. Tente novamente em alguns minutos." },
+  });
+  const karinaPublicRateLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 60,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { message: "Muitas requisições. Tente novamente em alguns minutos." },
+  });
+  const familyInviteRateLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 30,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { message: "Muitas tentativas. Tente novamente em alguns minutos." },
   });
 
   const sanitizeUser = <T extends {
@@ -827,7 +866,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     { pattern: /^\/api\/accounts-payable(?:\/|$)/, route: "/financeiro" },
     { pattern: /^\/api\/service-plans(?:\/|$)/, route: "/planos" },
     { pattern: /^\/api\/crm(?:\/|$)/, route: "/crm" },
-    { pattern: /^\/api\/occurrences(?:\/|$)/, route: "/prontuario" },
+    { pattern: /^\/api\/occurrences(?:\/|$)/, route: "/occurrences" },
     { pattern: /^\/api\/family(?:\/|$)/, route: "/prontuario" },
     { pattern: /^\/api\/residents(?:\/|$)/, route: "/residents" },
   ];
@@ -914,12 +953,52 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       req.session.destroy(() => resolve());
     });
 
+  const destroySessionsForUser = async (userId: number, keepSid?: string) => {
+    try {
+      if (keepSid) {
+        await pool.query(
+          `DELETE FROM user_sessions
+           WHERE sid <> $2
+             AND (sess::jsonb->'user'->>'id') = $1`,
+          [String(userId), keepSid],
+        );
+      } else {
+        await pool.query(
+          `DELETE FROM user_sessions
+           WHERE (sess::jsonb->'user'->>'id') = $1`,
+          [String(userId)],
+        );
+      }
+    } catch (error) {
+      console.error("[auth] failed to destroy user sessions", error);
+    }
+  };
+
   const requireAuth = async (req: Request, res: Response, next: NextFunction) => {
-    const user = req.session.user;
-    if (!user) return res.status(401).json({ message: "Não autorizado" });
-    if (user.isSuperAdmin || !user.organizationId) return next();
+    const sessionUser = req.session.user;
+    if (!sessionUser?.id) return res.status(401).json({ message: "Não autorizado" });
 
     try {
+      // Revalida existência/ativo/papel a cada request (evita sessão zumbi).
+      const dbUser = await storage.getUserById(sessionUser.id);
+      if (!dbUser || dbUser.active === false) {
+        await destroySession(req);
+        res.clearCookie("easycare.sid");
+        return res.status(401).json({ message: "Sessão inválida. Faça login novamente." });
+      }
+
+      const user = {
+        ...sessionUser,
+        role: dbUser.role,
+        isSuperAdmin: Boolean(dbUser.isSuperAdmin),
+        name: dbUser.name,
+        username: dbUser.username,
+        organizationId: dbUser.organizationId ?? sessionUser.organizationId,
+      };
+      req.session.user = user;
+
+      if (user.isSuperAdmin || !user.organizationId) return next();
+
       const organization = await storage.getOrganization(user.organizationId);
       if (!organization) {
         await destroySession(req);
@@ -985,39 +1064,27 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     next();
   };
 
-  // Middleware de controle de acesso por papel (RBAC)
+  // Middleware de controle de acesso por papel (RBAC).
+  // Exige o papel na lista; permissão de módulo (quando houver) é checada em requireAuth.
   const requireRole = (...roles: string[]) => (req: Request, res: Response, next: NextFunction) => {
     const user = req.session.user;
     if (!user) return res.status(401).json({ message: "Não autorizado" });
-    if (user.isSuperAdmin) return next(); // super-admin sempre passa
-
-    const moduleRoute = resolveModuleRouteFromApiPath(req.path);
-    const environmentSettings = res.locals.environmentSettings as EnvironmentSettings | undefined;
-    const permissionAction = resolveModulePermissionActionFromMethod(req.method);
-    if (moduleRoute && environmentSettings) {
-      const allowedByModulePermission = routeActionIsAllowed(
-        user.role,
-        moduleRoute,
-        permissionAction,
-        environmentSettings.roleRoutes,
-        environmentSettings.roleEditRoutes,
-      );
-      if (!allowedByModulePermission) {
-        const actionLabel = permissionAction === "edit" ? "edição" : "visualizacao";
-        return res.status(403).json({
-          message: `Acesso negado. Papel '${user.role}' não tem permissão de ${actionLabel} para esta ação.`,
-        });
-      }
-    }
-
+    if (user.isSuperAdmin) return next();
     if (roles.includes(user.role)) return next();
+    return res.status(403).json({
+      message: `Acesso negado. Papel '${user.role}' não tem permissão para esta ação.`,
+    });
+  };
 
-    if (moduleRoute && environmentSettings) {
-      return next();
+  const assertResidentBelongsToOrg = async (orgId: number, residentId: number) => {
+    if (!Number.isInteger(residentId) || residentId <= 0) {
+      throw new Error("Paciente inválido.");
     }
-
-    const actionLabel = permissionAction === "edit" ? "edição" : "visualizacao";
-    return res.status(403).json({ message: `Acesso negado. Papel '${user.role}' não tem permissão de ${actionLabel} para esta ação.` });
+    const resident = await storage.getResident(orgId, residentId);
+    if (!resident) {
+      throw new Error("Paciente não encontrado nesta organização.");
+    }
+    return resident;
   };
 
   // Papéis com acesso clínico
@@ -1095,7 +1162,16 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     limit: z.coerce.number().int().min(1).max(100).optional().default(30),
   });
   const browserPushSubscriptionSchema = z.object({
-    endpoint: z.string().trim().url().max(2048),
+    endpoint: z.string().trim().url().max(2048).superRefine((value, ctx) => {
+      try {
+        assertSafePushEndpoint(value);
+      } catch (error) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: error instanceof Error ? error.message : "Endpoint Push inválido.",
+        });
+      }
+    }),
     expirationTime: z.number().nullable().optional(),
     keys: z.object({
       p256dh: z.string().trim().min(20).max(500),
@@ -1484,11 +1560,13 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
   // ===== AUTH =====
   app.post("/api/auth/login", authLoginRateLimiter, async (req, res) => {
+    try {
     const { username, password, organizationCnpj, organizationId } = req.body;
     if (typeof username !== "string" || typeof password !== "string" || !username || !password) {
       return res.status(400).json({ message: "Usuário e senha obrigatórios" });
     }
 
+    const invalidCredentials = () => res.status(401).json({ message: "Usuário ou senha incorretos" });
     const normalizedUsername = username.trim();
     const parsedOrganizationCnpj =
       typeof organizationCnpj === "string" ? organizationCnpj.trim() : "";
@@ -1498,6 +1576,11 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         : typeof organizationId === "string" && organizationId.trim()
           ? Number(organizationId)
           : NaN;
+
+    // organizationId deve caber em inteiro PostgreSQL (evita crash DoS).
+    if (Number.isInteger(parsedOrganizationId) && (parsedOrganizationId <= 0 || parsedOrganizationId > 2_147_483_647)) {
+      return invalidCredentials();
+    }
 
     let organization =
       parsedOrganizationCnpj
@@ -1511,17 +1594,15 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     if (organization) {
       const organizationStatus = normalizeOrgStatus(organization);
       if (organizationStatus === "inactive") {
-        return res.status(403).json({ message: getBlockedOrganizationMessage(organizationStatus) });
+        // Mensagem uniforme — não revela se o CNPJ existe/está inativo.
+        return invalidCredentials();
       }
 
       const user = await storage.getUserByUsernameAndOrganization(normalizedUsername, organization.id);
-      if (!user) return res.status(401).json({ message: "Usuário ou senha incorretos" });
-      if (user.active === false) {
-        return res.status(403).json({ message: "Usuário inativo. Entre em contato com o administrador." });
-      }
+      if (!user || user.active === false) return invalidCredentials();
 
       const passwordCheck = verifyPassword(password, user.password);
-      if (!passwordCheck.valid) return res.status(401).json({ message: "Usuário ou senha incorretos" });
+      if (!passwordCheck.valid) return invalidCredentials();
       if (passwordCheck.needsRehash) {
         await storage.updateUser(user.id, { password, lastLoginAt: new Date() });
       } else {
@@ -1551,16 +1632,17 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     }
 
     if (parsedOrganizationCnpj || (Number.isInteger(parsedOrganizationId) && parsedOrganizationId > 0)) {
-      return res.status(401).json({ message: "Usuário ou senha incorretos" });
+      return invalidCredentials();
     }
 
+    // Sem CNPJ: tenta superadmin. Resposta idêntica em falha (anti-enumeração).
     const superAdmin = await storage.getSuperAdminByUsername(normalizedUsername);
-    if (!superAdmin) {
-      return res.status(400).json({ message: "Informe o CNPJ da organização para entrar." });
+    if (!superAdmin || superAdmin.active === false) {
+      return invalidCredentials();
     }
 
     const passwordCheck = verifyPassword(password, superAdmin.password);
-    if (!passwordCheck.valid) return res.status(401).json({ message: "Usuário ou senha incorretos" });
+    if (!passwordCheck.valid) return invalidCredentials();
     if (passwordCheck.needsRehash) {
       await storage.updateUser(superAdmin.id, { password, lastLoginAt: new Date() });
     } else {
@@ -1585,6 +1667,10 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       message: `${superAdmin.name} entrou como superadmin.`,
     });
     res.json({ success: true, user: req.session.user });
+    } catch (error) {
+      console.error("[auth] login", error);
+      return res.status(401).json({ message: "Usuário ou senha incorretos" });
+    }
   });
 
   app.post("/api/auth/logout", async (req, res) => {
@@ -1667,7 +1753,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       if (!sessionUser?.id) return res.status(401).json({ message: "Não autenticado." });
       const input = z.object({
         currentPassword: z.string().min(1, "Informe a senha atual."),
-        newPassword: z.string().min(6, "A nova senha deve ter pelo menos 6 caracteres."),
+        newPassword: z.string().min(8, "A nova senha deve ter pelo menos 8 caracteres."),
       }).parse(req.body);
 
       const currentUser = await storage.getUserById(sessionUser.id);
@@ -1679,6 +1765,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       }
 
       await storage.updateUser(currentUser.id, { password: input.newPassword });
+      await destroySessionsForUser(currentUser.id, req.sessionID);
       await logAudit(req, {
         action: "password_change",
         entityType: "user",
@@ -1755,9 +1842,12 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       if (error instanceof z.ZodError) {
         return res.status(400).json({ message: error.errors[0]?.message || "Dados inválidos." });
       }
-      const message = error instanceof Error ? error.message : "Não foi possível enviar o e-mail agora.";
+      // Resposta genérica também em falha de envio (evita enumeração por status/mensagem).
       console.error("[auth] forgot-password", error);
-      res.status(500).json({ message });
+      res.json({
+        success: true,
+        message: "Se os dados estiverem corretos, enviamos um link de redefinição para o e-mail informado.",
+      });
     }
   });
 
@@ -1805,6 +1895,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         passwordResetTokenHash: null,
         passwordResetExpiresAt: null,
       } as any);
+      await destroySessionsForUser(user.id);
 
       await logAudit(req, {
         action: "auth.password_reset_completed",
@@ -1833,10 +1924,10 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   });
 
   /** Status de assinatura/trial para a Karina (cadência pós-trial). */
-  app.get("/api/public/karina/org-status", async (req, res) => {
+  app.get("/api/public/karina/org-status", karinaPublicRateLimiter, async (req, res) => {
     const expected = process.env.KARINA_INTERNAL_KEY?.trim();
     const provided = String(req.headers["x-karina-internal-key"] || "").trim();
-    if (!expected || provided !== expected) {
+    if (!expected || !safeEqualString(provided, expected)) {
       return res.status(401).json({ message: "Unauthorized" });
     }
 
@@ -1878,7 +1969,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     }
   });
 
-  app.get("/api/audit-logs", requireAuth, async (req, res) => {
+  app.get("/api/audit-logs", requireAuth, requireRole("admin", "administrativo"), async (req, res) => {
     const sessionUser = req.session.user;
     if (!sessionUser) return res.status(401).json({ message: "Não autorizado" });
 
@@ -2117,7 +2208,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     });
   });
 
-  app.post("/api/billing/checkout-session", requireAuth, async (req, res) => {
+  app.post("/api/billing/checkout-session", requireAuth, requireRole("admin"), async (req, res) => {
     try {
       const sessionUser = req.session.user;
       if (!sessionUser?.organizationId || sessionUser.isSuperAdmin) {
@@ -2159,7 +2250,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     }
   });
 
-  app.post("/api/billing/embedded-checkout-session", requireAuth, async (req, res) => {
+  app.post("/api/billing/embedded-checkout-session", requireAuth, requireRole("admin"), async (req, res) => {
     try {
       const sessionUser = req.session.user;
       if (!sessionUser?.organizationId || sessionUser.isSuperAdmin) {
@@ -2202,7 +2293,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     }
   });
 
-  app.post("/api/billing/portal-session", requireAuth, async (req, res) => {
+  app.post("/api/billing/portal-session", requireAuth, requireRole("admin"), async (req, res) => {
     try {
       const sessionUser = req.session.user;
       if (!sessionUser?.organizationId || sessionUser.isSuperAdmin) {
@@ -2236,7 +2327,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     }
   });
 
-  app.post("/api/billing/cancel-subscription", requireAuth, async (req, res) => {
+  app.post("/api/billing/cancel-subscription", requireAuth, requireRole("admin"), async (req, res) => {
     try {
       const sessionUser = req.session.user;
       if (!sessionUser?.organizationId || sessionUser.isSuperAdmin) {
@@ -2442,10 +2533,11 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       }
 
       const subscription = browserPushSubscriptionSchema.parse(req.body?.subscription ?? req.body);
+      const safeEndpoint = assertSafePushEndpoint(subscription.endpoint);
       const saved = await storage.upsertPushSubscription({
         organizationId: sessionUser.organizationId,
         userId: sessionUser.id,
-        endpoint: subscription.endpoint,
+        endpoint: safeEndpoint,
         p256dh: subscription.keys.p256dh,
         auth: subscription.keys.auth,
         userAgent: req.get("user-agent") ?? null,
@@ -2576,7 +2668,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     return { member, organization, resident, expiresAt };
   };
 
-  app.get("/api/family-portal/invite/:token", async (req, res) => {
+  app.get("/api/family-portal/invite/:token", familyInviteRateLimiter, async (req, res) => {
     const invite = await resolveFamilyPortalInvite(req.params.token);
     if (!invite) {
       return res.status(404).json({ message: "Convite inválido ou expirado." });
@@ -3123,7 +3215,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   });
   app.put("/api/organizations/:id", requireAuth, requireSuperAdmin, async (req, res) => {
     try {
-      const payload = { ...req.body };
+      const payload = omitImmutableResourceFields((req.body ?? {}) as Record<string, unknown>) as Record<string, unknown>;
       const manualAccessReason = typeof payload.manualAccessReason === "string" && payload.manualAccessReason.trim()
         ? payload.manualAccessReason.trim()
         : null;
@@ -3151,15 +3243,25 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       } else if (typeof payload.active === "boolean") {
         payload.status = payload.active ? "active" : "inactive";
       }
-      const organization = await storage.updateOrganization(Number(req.params.id), payload);
-      const manualAccessReleased = Boolean(manualAccessReason && payload.manualAccessUntil && payload.status === "active");
+      const organization = await storage.updateOrganization(Number(req.params.id), payload as any);
+      const manualAccessUntilValue = payload.manualAccessUntil;
+      const manualAccessReleased = Boolean(
+        manualAccessReason
+        && manualAccessUntilValue
+        && payload.status === "active",
+      );
+      const manualAccessUntilDate = manualAccessUntilValue instanceof Date
+        ? manualAccessUntilValue
+        : typeof manualAccessUntilValue === "string" || typeof manualAccessUntilValue === "number"
+          ? new Date(manualAccessUntilValue)
+          : null;
       await logAudit(req, {
         action: manualAccessReleased ? "organization.manual_access_released" : "organization.updated",
         entityType: "organization",
         entityId: organization.id,
         organizationId: organization.id,
-        message: manualAccessReleased
-          ? `Acesso manual liberado para ${organization.name} até ${formatAppNotificationDateTime(new Date(payload.manualAccessUntil))}. Motivo: ${manualAccessReason}.`
+        message: manualAccessReleased && manualAccessUntilDate
+          ? `Acesso manual liberado para ${organization.name} até ${formatAppNotificationDateTime(manualAccessUntilDate)}. Motivo: ${manualAccessReason}.`
           : `Organização ${organization.name} atualizada.`,
         metadata: { fields: Object.keys(payload), manualAccessReason },
       });
@@ -3691,14 +3793,15 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       if (!hasCapacity) return;
     }
 
-    const resident = await storage.updateResident(orgId, residentId, req.body);
+    const safeBody = omitImmutableResourceFields((req.body ?? {}) as Record<string, unknown>);
+    const resident = await storage.updateResident(orgId, residentId, safeBody as any);
     await logAudit(req, {
       action: "resident.updated",
       entityType: "resident",
       entityId: resident.id,
       organizationId: orgId,
       message: `Paciente ${resident.name} atualizado.`,
-      metadata: { fields: Object.keys(req.body ?? {}) },
+      metadata: { fields: Object.keys(safeBody) },
     });
     res.json(resident);
   });
@@ -3725,10 +3828,17 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   app.post("/api/residents/:residentId/family", requireAuth, async (req, res) => {
     try {
       const orgId = getOrgId(req);
+      const residentId = Number(req.params.residentId);
+      await assertResidentBelongsToOrg(orgId, residentId);
+      const safeBody = omitImmutableResourceFields((req.body ?? {}) as Record<string, unknown>);
+      const portalPassword = typeof safeBody.portalPassword === "string" ? safeBody.portalPassword.trim() : "";
+      if (safeBody.portalAccess && portalPassword.length > 0 && portalPassword.length < 8) {
+        return res.status(400).json({ message: "A senha do portal deve ter pelo menos 8 caracteres." });
+      }
       const payload = {
-        ...req.body,
+        ...safeBody,
         organizationId: orgId,
-        residentId: Number(req.params.residentId),
+        residentId,
       } as Record<string, unknown>;
 
       if (payload.portalAccess) {
@@ -3755,7 +3865,14 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     try {
       const orgId = getOrgId(req);
       const memberId = Number(req.params.id);
-      const payload = { ...req.body } as Record<string, unknown>;
+      const payload = omitImmutableResourceFields((req.body ?? {}) as Record<string, unknown>) as Record<string, unknown>;
+      delete payload.portalInviteTokenHash;
+      delete payload.portalInviteExpiresAt;
+      delete payload.portalLastLoginAt;
+      const portalPassword = typeof payload.portalPassword === "string" ? payload.portalPassword.trim() : "";
+      if (portalPassword && portalPassword.length < 8) {
+        return res.status(400).json({ message: "A senha do portal deve ter pelo menos 8 caracteres." });
+      }
 
       if (payload.portalAccess || typeof payload.portalUsername === "string") {
         await assertPortalUsernameAvailable(orgId, payload.portalUsername, memberId);
@@ -3853,7 +3970,14 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     fileName: z.string().trim().min(1, "Arquivo obrigatorio.").max(255),
     fileType: z.string().trim().max(120).optional().nullable(),
     fileSize: z.coerce.number().int().min(1).max(15 * 1024 * 1024, "Arquivo maior que 15MB.").optional().nullable(),
-    fileData: z.string().max(22_000_000, "Arquivo maior que 15MB.").refine((value) => value.startsWith("data:"), "Arquivo inválido."),
+    fileData: z.string().max(22_000_000, "Arquivo maior que 15MB.").refine((value) => {
+      try {
+        assertSafeDocumentDataUrl(value);
+        return true;
+      } catch {
+        return false;
+      }
+    }, "Tipo de arquivo não permitido. Use PDF, imagem ou Word."),
   });
 
   app.get("/api/residents/:residentId/documents", requireAuth, requireRole(...CLINICAL_ROLES), async (req, res) => {
@@ -3872,6 +3996,10 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       if (!resident) return res.status(404).json({ message: "Paciente não encontrado." });
 
       const input = patientDocumentInputSchema.parse(req.body);
+      const safeMime = assertSafeDocumentDataUrl(input.fileData);
+      if (input.fileType && !isAllowedDocumentMimeType(input.fileType) && input.fileType.toLowerCase() !== safeMime) {
+        return res.status(400).json({ message: "Tipo de arquivo não permitido." });
+      }
       const document = await storage.createPatientDocument({
         organizationId: orgId,
         residentId,
@@ -3879,7 +4007,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         subtitle: input.subtitle?.trim() || null,
         category: input.category?.trim() || "document",
         fileName: input.fileName,
-        fileType: input.fileType?.trim() || null,
+        fileType: safeMime,
         fileSize: input.fileSize ?? null,
         fileData: input.fileData,
         createdByUserId: req.session.user?.id ?? null,
@@ -3907,12 +4035,20 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     res.json(await storage.getComorbidities(orgId, Number(req.params.residentId)));
   });
   app.post("/api/residents/:residentId/comorbidities", requireAuth, async (req, res) => {
-    const orgId = getOrgId(req);
-    res.status(201).json(await storage.createComorbidity({ ...req.body, organizationId: orgId, residentId: Number(req.params.residentId) }));
+    try {
+      const orgId = getOrgId(req);
+      const residentId = Number(req.params.residentId);
+      await assertResidentBelongsToOrg(orgId, residentId);
+      const safeBody = omitImmutableResourceFields((req.body ?? {}) as Record<string, unknown>);
+      res.status(201).json(await storage.createComorbidity({ ...safeBody, organizationId: orgId, residentId } as any));
+    } catch (error) {
+      res.status(400).json({ message: error instanceof Error ? error.message : "Erro ao criar comorbidade." });
+    }
   });
   app.put("/api/comorbidities/:id", requireAuth, async (req, res) => {
     const orgId = getOrgId(req);
-    res.json(await storage.updateComorbidity(orgId, Number(req.params.id), req.body));
+    const safeBody = omitImmutableResourceFields((req.body ?? {}) as Record<string, unknown>);
+    res.json(await storage.updateComorbidity(orgId, Number(req.params.id), safeBody as any));
   });
   app.delete("/api/comorbidities/:id", requireAuth, async (req, res) => {
     const orgId = getOrgId(req);
@@ -3926,30 +4062,38 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     res.json(await storage.getMedicalRecords(orgId, Number(req.params.residentId), req.query.type as string | undefined));
   });
   app.post("/api/residents/:residentId/medical-records", requireAuth, requireRole(...CLINICAL_ROLES), async (req, res) => {
-    const orgId = getOrgId(req);
-    const authorId = req.session.user?.id;
-    const rawStaffId = req.body?.staffId;
-    const staffId = rawStaffId === undefined || rawStaffId === null || rawStaffId === ""
-      ? null
-      : Number(rawStaffId);
-    if (staffId !== null && (!Number.isInteger(staffId) || staffId <= 0)) {
-      return res.status(400).json({ message: "Profissional inválido." });
+    try {
+      const orgId = getOrgId(req);
+      const residentId = Number(req.params.residentId);
+      await assertResidentBelongsToOrg(orgId, residentId);
+      const authorId = req.session.user?.id;
+      const rawStaffId = req.body?.staffId;
+      const staffId = rawStaffId === undefined || rawStaffId === null || rawStaffId === ""
+        ? null
+        : Number(rawStaffId);
+      if (staffId !== null && (!Number.isInteger(staffId) || staffId <= 0)) {
+        return res.status(400).json({ message: "Profissional inválido." });
+      }
+      if (staffId !== null) {
+        const staffMember = await storage.getStaffMember(orgId, staffId);
+        if (!staffMember) return res.status(400).json({ message: "Profissional inválido." });
+      }
+      const safeBody = omitImmutableResourceFields((req.body ?? {}) as Record<string, unknown>);
+      res.status(201).json(await storage.createMedicalRecord({
+        ...safeBody,
+        staffId,
+        organizationId: orgId,
+        residentId,
+        authorId,
+      } as any));
+    } catch (error) {
+      res.status(400).json({ message: error instanceof Error ? error.message : "Erro ao criar prontuário." });
     }
-    if (staffId !== null) {
-      const staffMember = await storage.getStaffMember(orgId, staffId);
-      if (!staffMember) return res.status(400).json({ message: "Profissional inválido." });
-    }
-    res.status(201).json(await storage.createMedicalRecord({
-      ...req.body,
-      staffId,
-      organizationId: orgId,
-      residentId: Number(req.params.residentId),
-      authorId,
-    }));
   });
   app.put("/api/medical-records/:id", requireAuth, requireRole(...CLINICAL_ROLES), async (req, res) => {
     const orgId = getOrgId(req);
-    res.json(await storage.updateMedicalRecord(orgId, Number(req.params.id), req.body));
+    const safeBody = omitImmutableResourceFields((req.body ?? {}) as Record<string, unknown>);
+    res.json(await storage.updateMedicalRecord(orgId, Number(req.params.id), safeBody as any));
   });
   app.delete("/api/medical-records/:id", requireAuth, requireRole(...CLINICAL_ROLES), async (req, res) => {
     const orgId = getOrgId(req);
@@ -3966,6 +4110,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     try {
       const orgId = getOrgId(req);
       const payload = buildMedicationPayload(req.body);
+      await assertResidentBelongsToOrg(orgId, Number(payload.residentId));
       if (payload.pharmacyItemId) {
         const item = await storage.getPharmacyItem(orgId, payload.pharmacyItemId);
         if (!item) throw new Error("Item de farmácia não encontrado.");
@@ -3979,12 +4124,15 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   app.put("/api/medications/:id", requireAuth, requireRole(...MEDICATION_ROLES), async (req, res) => {
     try {
       const orgId = getOrgId(req);
-      const payload = buildMedicationPayload(req.body);
+      const payload = omitImmutableResourceFields(buildMedicationPayload(req.body) as Record<string, unknown>);
+      if (payload.residentId != null) {
+        await assertResidentBelongsToOrg(orgId, Number(payload.residentId));
+      }
       if (payload.pharmacyItemId) {
-        const item = await storage.getPharmacyItem(orgId, payload.pharmacyItemId);
+        const item = await storage.getPharmacyItem(orgId, Number(payload.pharmacyItemId));
         if (!item) throw new Error("Item de farmácia não encontrado.");
       }
-      res.json(await storage.updateMedication(orgId, Number(req.params.id), payload));
+      res.json(await storage.updateMedication(orgId, Number(req.params.id), payload as any));
     } catch (error) {
       const message = error instanceof Error ? error.message : "Dados de medicação inválidos.";
       res.status(400).json({ message });
@@ -5159,7 +5307,14 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     fileName: z.string().trim().min(1, "Arquivo obrigatorio.").max(260),
     fileType: z.string().trim().max(120).optional().nullable(),
     fileSize: z.coerce.number().int().min(1).max(15 * 1024 * 1024, "Arquivo maior que 15MB.").optional().nullable(),
-    fileData: z.string().max(22_000_000, "Arquivo maior que 15MB.").refine((value) => value.startsWith("data:"), "Arquivo inválido."),
+    fileData: z.string().max(22_000_000, "Arquivo maior que 15MB.").refine((value) => {
+      try {
+        assertSafeDocumentDataUrl(value);
+        return true;
+      } catch {
+        return false;
+      }
+    }, "Tipo de arquivo não permitido. Use PDF, imagem ou Word."),
   });
 
   app.get("/api/staff/:staffId/documents", requireAuth, requireRole(...STAFF_MGMT_ROLES), async (req, res) => {
@@ -5178,6 +5333,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       if (!member) return res.status(404).json({ message: "Colaborador não encontrado." });
 
       const input = staffDocumentInputSchema.parse(req.body);
+      const safeMime = assertSafeDocumentDataUrl(input.fileData);
       const document = await storage.createStaffDocument({
         organizationId: orgId,
         staffId,
@@ -5185,7 +5341,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         subtitle: input.subtitle?.trim() || null,
         category: input.category?.trim() || "contrato",
         fileName: input.fileName,
-        fileType: input.fileType?.trim() || null,
+        fileType: safeMime,
         fileSize: input.fileSize ?? null,
         fileData: input.fileData,
         createdByUserId: req.session.user?.id ?? null,
@@ -5417,17 +5573,24 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     res.json(await storage.getOccurrences(orgId, req.query.residentId ? Number(req.query.residentId) : undefined));
   });
   app.post("/api/occurrences", requireAuth, async (req, res) => {
-    const orgId = getOrgId(req);
-    const authorId = req.session.user?.id;
-    res.status(201).json(await storage.createOccurrence({ ...req.body, organizationId: orgId, authorId }));
+    try {
+      const orgId = getOrgId(req);
+      const authorId = req.session.user?.id;
+      const safeBody = omitImmutableResourceFields((req.body ?? {}) as Record<string, unknown>);
+      const residentId = Number(safeBody.residentId);
+      await assertResidentBelongsToOrg(orgId, residentId);
+      res.status(201).json(await storage.createOccurrence({ ...safeBody, organizationId: orgId, residentId, authorId } as any));
+    } catch (error) {
+      res.status(400).json({ message: error instanceof Error ? error.message : "Erro ao criar ocorrência." });
+    }
   });
   app.put("/api/occurrences/:id", requireAuth, async (req, res) => {
     const orgId = getOrgId(req);
-    const body = { ...req.body };
+    const body = omitImmutableResourceFields((req.body ?? {}) as Record<string, unknown>) as Record<string, unknown>;
     if (body.resolvedAt && typeof body.resolvedAt === "string") {
       body.resolvedAt = new Date(body.resolvedAt);
     }
-    res.json(await storage.updateOccurrence(orgId, Number(req.params.id), body));
+    res.json(await storage.updateOccurrence(orgId, Number(req.params.id), body as any));
   });
   app.delete("/api/occurrences/:id", requireAuth, async (req, res) => {
     const orgId = getOrgId(req);
@@ -8696,12 +8859,20 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     res.json(contract);
   });
   app.post("/api/contracts", requireAuth, requireRole(...FINANCIAL_ROLES), async (req, res) => {
-    const orgId = getOrgId(req);
-    res.status(201).json(await storage.createContract({ ...req.body, organizationId: orgId }));
+    try {
+      const orgId = getOrgId(req);
+      const safeBody = omitImmutableResourceFields((req.body ?? {}) as Record<string, unknown>);
+      const residentId = Number(safeBody.residentId);
+      await assertResidentBelongsToOrg(orgId, residentId);
+      res.status(201).json(await storage.createContract({ ...safeBody, organizationId: orgId, residentId } as any));
+    } catch (error) {
+      res.status(400).json({ message: error instanceof Error ? error.message : "Erro ao criar contrato." });
+    }
   });
   app.put("/api/contracts/:id", requireAuth, requireRole(...FINANCIAL_ROLES), async (req, res) => {
     const orgId = getOrgId(req);
-    res.json(await storage.updateContract(orgId, Number(req.params.id), req.body));
+    const safeBody = omitImmutableResourceFields((req.body ?? {}) as Record<string, unknown>);
+    res.json(await storage.updateContract(orgId, Number(req.params.id), safeBody as any));
   });
   app.delete("/api/contracts/:id", requireAuth, requireRole(...FINANCIAL_ROLES), async (req, res) => {
     const orgId = getOrgId(req);
@@ -8850,16 +9021,24 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     }
   });
   app.post("/api/monthly-fees", requireAuth, requireRole(...FINANCIAL_ROLES), async (req, res) => {
-    const orgId = getOrgId(req);
-    res.status(201).json(await storage.createMonthlyFee({ ...req.body, organizationId: orgId }));
+    try {
+      const orgId = getOrgId(req);
+      const safeBody = omitImmutableResourceFields((req.body ?? {}) as Record<string, unknown>);
+      if (safeBody.residentId != null) {
+        await assertResidentBelongsToOrg(orgId, Number(safeBody.residentId));
+      }
+      res.status(201).json(await storage.createMonthlyFee({ ...safeBody, organizationId: orgId } as any));
+    } catch (error) {
+      res.status(400).json({ message: error instanceof Error ? error.message : "Erro ao criar mensalidade." });
+    }
   });
   app.put("/api/monthly-fees/:id", requireAuth, requireRole(...FINANCIAL_ROLES), async (req, res) => {
     const orgId = getOrgId(req);
-    const body = { ...req.body };
+    const body = omitImmutableResourceFields((req.body ?? {}) as Record<string, unknown>) as Record<string, unknown>;
     if (body.paidAt && typeof body.paidAt === "string") {
       body.paidAt = new Date(body.paidAt);
     }
-    res.json(await storage.updateMonthlyFee(orgId, Number(req.params.id), body));
+    res.json(await storage.updateMonthlyFee(orgId, Number(req.params.id), body as any));
   });
   app.delete("/api/monthly-fees/:id", requireAuth, requireRole(...FINANCIAL_ROLES), async (req, res) => {
     const orgId = getOrgId(req);
@@ -9041,15 +9220,16 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   });
   app.post("/api/accounts-payable", requireAuth, requireRole(...FINANCIAL_ROLES), async (req, res) => {
     const orgId = getOrgId(req);
-    res.status(201).json(await storage.createAccountPayable({ ...req.body, organizationId: orgId }));
+    const safeBody = omitImmutableResourceFields((req.body ?? {}) as Record<string, unknown>);
+    res.status(201).json(await storage.createAccountPayable({ ...safeBody, organizationId: orgId } as any));
   });
   app.put("/api/accounts-payable/:id", requireAuth, requireRole(...FINANCIAL_ROLES), async (req, res) => {
     const orgId = getOrgId(req);
-    const body = { ...req.body };
+    const body = omitImmutableResourceFields((req.body ?? {}) as Record<string, unknown>) as Record<string, unknown>;
     if (body.paidAt && typeof body.paidAt === "string") {
       body.paidAt = new Date(body.paidAt);
     }
-    res.json(await storage.updateAccountPayable(orgId, Number(req.params.id), body));
+    res.json(await storage.updateAccountPayable(orgId, Number(req.params.id), body as any));
   });
   app.delete("/api/accounts-payable/:id", requireAuth, requireRole(...FINANCIAL_ROLES), async (req, res) => {
     const orgId = getOrgId(req);
@@ -9536,7 +9716,13 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     }
   };
 
-  await seedDatabase();
+  const allowDatabaseSeed =
+    process.env.NODE_ENV !== "production" || process.env.ALLOW_DATABASE_SEED === "true";
+  if (allowDatabaseSeed) {
+    await seedDatabase();
+  } else {
+    console.log("[seed] ignorado em produção (defina ALLOW_DATABASE_SEED=true apenas se necessário).");
+  }
   if (autoMonthlyFeesEnabled) {
     setTimeout(() => {
       void runAutoMonthlyFeesGeneration("startup");
@@ -9560,16 +9746,19 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 async function seedDatabase() {
   const superAdmin = await storage.getSuperAdminByUsername("superadmin");
 
-  // Always run new-module seeding if data is missing (even on existing DBs)
+  // Seed de módulos novos (sem credenciais) — só em ambientes de desenvolvimento/explícitos.
   await seedNewModules();
-  // Always ensure portal credentials are set for seed family members
-  await seedPortalCredentials();
 
   if (superAdmin) return;
 
   console.log("Seeding multi-tenant database...");
 
-  await storage.createUser({ organizationId: null, username: "superadmin", password: "superadmin", name: "Super Administrador", role: "superadmin", isSuperAdmin: true });
+  const seedSuperAdminPassword = process.env.SEED_SUPERADMIN_PASSWORD?.trim() || "superadmin";
+  if (process.env.NODE_ENV === "production" && seedSuperAdminPassword === "superadmin") {
+    console.warn("[seed] AVISO: SEED_SUPERADMIN_PASSWORD não definido — usando senha fraca apenas porque ALLOW_DATABASE_SEED=true.");
+  }
+
+  await storage.createUser({ organizationId: null, username: "superadmin", password: seedSuperAdminPassword, name: "Super Administrador", role: "superadmin", isSuperAdmin: true });
 
   const org1 = await storage.createOrganization({ name: "Bem Viver ILPI", address: "Rua das Flores, 123 - São Paulo/SP", phone: "(11) 3333-0001", email: "contato@bemviver.com.br", cnpj: "12.345.678/0001-90", capacity: 50, status: "active", active: true });
   const org2 = await storage.createOrganization({ name: "Lar Esperança", address: "Av. das Acácias, 456 - Campinas/SP", phone: "(19) 3333-0002", email: "contato@laresperanca.com.br", cnpj: "98.765.432/0001-10", capacity: 30, status: "active", active: true });
@@ -9723,31 +9912,4 @@ async function seedNewModules() {
   console.log("Novos módulos semeados com sucesso!");
 }
 
-async function seedPortalCredentials() {
-  // Update existing family members with portal credentials if missing
-  const portalMap: Record<string, { username: string; password: string }> = {
-    "João Silva":    { username: "joao.silva",    password: "familia123" },
-    "Ana Santos":    { username: "ana.santos",    password: "familia123" },
-    "Cláudia Rocha": { username: "claudia.rocha", password: "familia123" },
-    "Ricardo Moraes":{ username: "ricardo.moraes",password: "familia123" },
-  };
-
-  const orgs = await storage.getOrganizations(true);
-  for (const org of orgs) {
-    const residents = await storage.getResidents(org.id);
-    for (const resident of residents) {
-      const members = await storage.getFamilyMembers(org.id, resident.id);
-      for (const member of members) {
-        const creds = portalMap[member.name];
-        if (creds && !member.portalUsername) {
-          await storage.updateFamilyMember(org.id, member.id, {
-            portalAccess: true,
-            portalUsername: creds.username,
-            portalPassword: creds.password,
-          });
-          console.log(`Portal credentials updated for family member ${member.id}.`);
-        }
-      }
-    }
-  }
-}
+// seedPortalCredentials removido: não aplicar senhas padrão a familiares de organizações reais.

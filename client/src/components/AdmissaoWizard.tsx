@@ -70,7 +70,11 @@ const step2Schema = z.object({
   .refine((d) => {
     if (d.skip || !d.portalAccess) return true;
     return d.portalUsername && d.portalUsername.trim().length >= 3;
-  }, { message: "Usuário de portal obrigatório (mín. 3 caracteres)", path: ["portalUsername"] });
+  }, { message: "Usuário de portal obrigatório (mín. 3 caracteres)", path: ["portalUsername"] })
+  .refine((d) => {
+    if (d.skip || !d.portalAccess) return true;
+    return Boolean(d.portalPassword && d.portalPassword.trim().length >= 8);
+  }, { message: "Senha do portal obrigatória (mín. 8 caracteres)", path: ["portalPassword"] });
 
 const step3Schema = z.object({
   skip: z.boolean().default(false),
@@ -201,7 +205,7 @@ export default function AdmissaoWizard({ open, onOpenChange }: AdmissaoWizardPro
             isPrimary: s2.isPrimary,
             portalAccess: s2.portalAccess,
             portalUsername: s2.portalAccess ? s2.portalUsername : undefined,
-            portalPassword: s2.portalAccess ? (s2.portalPassword || "familia123") : undefined,
+            portalPassword: s2.portalAccess ? s2.portalPassword : undefined,
           }),
         });
         if (!famRes.ok) throw new Error("Erro ao criar familiar");
@@ -667,8 +671,9 @@ export default function AdmissaoWizard({ open, onOpenChange }: AdmissaoWizardPro
                   )} />
                   <FormField control={form.control} name="portalPassword" render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Senha (padrão: familia123)</FormLabel>
-                      <FormControl><Input placeholder="familia123" {...field} /></FormControl>
+                      <FormLabel>Senha do portal *</FormLabel>
+                      <FormControl><Input type="password" placeholder="Mínimo 8 caracteres" {...field} /></FormControl>
+                      <FormMessage />
                     </FormItem>
                   )} />
                 </>
