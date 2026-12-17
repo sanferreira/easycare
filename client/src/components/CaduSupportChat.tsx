@@ -15,6 +15,7 @@ type CaduMessage = {
 };
 
 const STORAGE_KEY = "easycare.cadu.sessionId";
+const MINIMIZED_KEY = "easycare.cadu.minimized";
 
 function caduApiBase(): string {
   // Sempre same-origin por padrão (proxy /api/cadu no EasyCare).
@@ -84,6 +85,10 @@ const FAREWELL_LINES = [
 
 export function CaduSupportChat() {
   const [open, setOpen] = useState(false);
+  const [minimizedAway, setMinimizedAway] = useState(() => {
+    if (typeof window === "undefined") return false;
+    return localStorage.getItem(MINIMIZED_KEY) === "1";
+  });
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [messages, setMessages] = useState<CaduMessage[]>([]);
   const [text, setText] = useState("");
@@ -116,7 +121,8 @@ export function CaduSupportChat() {
     };
   }, []);
 
-  function handleMinimize() {
+  function handleMinimize(event?: { stopPropagation?: () => void }) {
+    event?.stopPropagation?.();
     const line = FAREWELL_LINES[Math.floor(Math.random() * FAREWELL_LINES.length)]!;
     setOpen(false);
     setFarewell(line);
@@ -125,8 +131,17 @@ export function CaduSupportChat() {
     }
     farewellTimerRef.current = window.setTimeout(() => {
       setFarewell(null);
+      setMinimizedAway(true);
+      localStorage.setItem(MINIMIZED_KEY, "1");
       farewellTimerRef.current = null;
-    }, 4200);
+    }, 3800);
+  }
+
+  function restoreFromChip() {
+    localStorage.removeItem(MINIMIZED_KEY);
+    setMinimizedAway(false);
+    setFarewell(null);
+    void handleOpen();
   }
 
   async function ensureSession(options?: { forceNew?: boolean }) {
@@ -190,6 +205,8 @@ export function CaduSupportChat() {
       farewellTimerRef.current = null;
     }
     setFarewell(null);
+    setMinimizedAway(false);
+    localStorage.removeItem(MINIMIZED_KEY);
     setOpen(true);
     setError(null);
     if (!hasCookieConsent()) {
@@ -271,12 +288,13 @@ export function CaduSupportChat() {
             </div>
             <button
               type="button"
-              onClick={handleMinimize}
-              className="rounded-full p-1.5 text-white/80 transition hover:bg-white/10 hover:text-white"
+              onClick={() => handleMinimize()}
+              className="inline-flex items-center gap-1 rounded-full border border-white/20 bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white/95 transition hover:bg-white/20"
               aria-label="Minimizar Cadu"
-              title="Minimizar"
+              title="Minimizar Cadu"
             >
-              <Minus className="h-4 w-4" />
+              <Minus className="h-3.5 w-3.5" />
+              Minimizar
             </button>
           </div>
         </div>
@@ -381,8 +399,27 @@ export function CaduSupportChat() {
         </div>
       </div>
 
+      {/* Chip discreto quando o Cadu foi minimizado de verdade */}
+      {!open && minimizedAway && !farewell ? (
+        <button
+          type="button"
+          onClick={() => restoreFromChip()}
+          className="pointer-events-auto absolute bottom-5 right-3 inline-flex items-center gap-2 rounded-full border border-[#D8E7F5] bg-white/95 px-3 py-2 text-xs font-semibold text-[#0B5CAB] shadow-lg backdrop-blur transition hover:bg-[#F8FBFF] sm:bottom-6 sm:right-4"
+          aria-label="Abrir Cadu"
+          title="Chamar o Cadu"
+        >
+          <img
+            src="/brand/cadu-avatar-circle.png"
+            alt=""
+            className="h-6 w-6 rounded-full object-cover"
+            draggable={false}
+          />
+          Cadu
+        </button>
+      ) : null}
+
       {/* Peek lateral — sólido, vivo, glow atrás (sem lavar o boneco) */}
-      {!open ? (
+      {!open && (!minimizedAway || farewell) ? (
         <div className="pointer-events-none absolute bottom-5 right-0 flex flex-col items-end gap-2 sm:bottom-auto sm:top-[58%] sm:-translate-y-1/2">
           {farewell ? (
             <div
@@ -392,23 +429,37 @@ export function CaduSupportChat() {
               {farewell}
             </div>
           ) : null}
-          <button
-            type="button"
-            onClick={() => void handleOpen()}
-            className="cadu-peek-launcher pointer-events-auto origin-bottom-right"
-            aria-label="Abrir suporte Cadu"
-            title="Oi! Sou o Cadu"
-          >
-            <span className="cadu-peek-bob relative block">
-              <span className="cadu-peek-glow" aria-hidden />
-              <img
-                src="/brand/cadu-peek.png?v=rembg1"
-                alt="Cadu"
-                className="cadu-peek-img relative z-[1] h-[124px] w-auto max-w-[108px] object-contain object-top sm:h-[142px] sm:max-w-[120px]"
-                draggable={false}
-              />
-            </span>
-          </button>
+          <div className="relative">
+            {!farewell ? (
+              <button
+                type="button"
+                onClick={(event) => handleMinimize(event)}
+                className="pointer-events-auto absolute -left-1 top-1 z-[2] inline-flex items-center gap-1 rounded-full border border-[#D8E7F5] bg-white px-2 py-1 text-[10px] font-semibold text-[#0B5CAB] shadow-md transition hover:bg-[#F8FBFF]"
+                aria-label="Minimizar Cadu"
+                title="Minimizar Cadu"
+              >
+                <Minus className="h-3 w-3" />
+                Minimizar
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => void handleOpen()}
+              className="cadu-peek-launcher pointer-events-auto origin-bottom-right"
+              aria-label="Abrir suporte Cadu"
+              title="Oi! Sou o Cadu"
+            >
+              <span className="cadu-peek-bob relative block">
+                <span className="cadu-peek-glow" aria-hidden />
+                <img
+                  src="/brand/cadu-peek.png?v=rembg1"
+                  alt="Cadu"
+                  className="cadu-peek-img relative z-[1] h-[124px] w-auto max-w-[108px] object-contain object-top sm:h-[142px] sm:max-w-[120px]"
+                  draggable={false}
+                />
+              </span>
+            </button>
+          </div>
           <style>{`
             .cadu-peek-launcher {
               transform: translateX(4%) rotate(-14deg);
