@@ -28,6 +28,17 @@ type BillingStatus = {
   organizationStatus: "active" | "inactive" | "restricted";
   stripeSubscriptionStatus: string | null;
   checkoutConfigured: boolean;
+  promoOffer?: {
+    key: string;
+    pending: boolean;
+    firstMonthPriceCents: number;
+    firstMonthPriceLabel: string;
+    regularPriceCents: number | null;
+    regularPriceLabel: string | null;
+    remaining: number;
+    limit: number;
+    cardOnly: boolean;
+  } | null;
 };
 
 type BillingPlanId = "monthly" | "semiannual" | "annual" | "custom";
@@ -198,6 +209,13 @@ export default function CheckoutPage() {
     },
   });
 
+  const promoOffer = billingStatusQuery.data?.promoOffer;
+  useEffect(() => {
+    if (!promoOffer) return;
+    setSelectedPlan("monthly");
+    setPlanTouched(true);
+  }, [promoOffer]);
+
   const monthlyPlan = billingPlansQuery.data?.plans.find((plan) => plan.id === "monthly") ?? null;
   const semiannualPlan = billingPlansQuery.data?.plans.find((plan) => plan.id === "semiannual") ?? null;
   const annualPlan = billingPlansQuery.data?.plans.find((plan) => plan.id === "annual") ?? null;
@@ -238,20 +256,34 @@ export default function CheckoutPage() {
     annualSavings?.formattedAmount ??
     billingPlansQuery.data?.savings?.formattedAmount ??
     "R$ 500,80";
-  const selectedPlanChargeNote =
-    selectedPlan === "custom"
+  const selectedPlanChargeNote = promoOffer
+    ? selectedPlan === "custom"
+      ? `1º mês ${promoOffer.firstMonthPriceLabel} no cartão. Depois: ${customPlan?.formattedAmount || "valor combinado"} a cada ${customPlan?.intervalCount || 1} ${customPlan?.interval === "year" ? "ano(s)" : "mês(es)"}.`
+      : selectedPlan === "annual"
+        ? `1º mês ${promoOffer.firstMonthPriceLabel} no cartão. Depois cobrança anual de ${annualPrice}.`
+        : selectedPlan === "semiannual"
+          ? `1º mês ${promoOffer.firstMonthPriceLabel} no cartão. Depois ${semiannualPrice} referente a 6 meses.`
+          : `1º mês ${promoOffer.firstMonthPriceLabel} no cartão. A partir do 2º mês ${promoOffer.regularPriceLabel || monthlyPrice}/mês.`
+    : selectedPlan === "custom"
       ? `Cobrança do acordo especial: ${customPlan?.formattedAmount || "valor combinado"} a cada ${customPlan?.intervalCount || 1} ${customPlan?.interval === "year" ? "ano(s)" : "mês(es)"}.`
       : selectedPlan === "annual"
         ? `Depois do período gratuito, cobrança anual de ${annualPrice}.`
         : selectedPlan === "semiannual"
           ? `Depois do período gratuito, cobrança de ${semiannualPrice} referente a 6 meses.`
           : `Depois do período gratuito, ${monthlyPrice}/mês.`;
-  const trialBenefits = [
-    { text: "7 dias grátis, sem cobrança inicial", icon: CalendarDays },
-    { text: "Pagamento seguro processado pela Stripe", icon: ShieldCheck },
-    { text: "Acesso liberado automaticamente", icon: Zap },
-    { text: "Seus dados de pagamento não ficam armazenados no EasyCare", icon: LockKeyhole },
-  ];
+  const trialBenefits = promoOffer
+    ? [
+        { text: `1º mês por ${promoOffer.firstMonthPriceLabel} no cartão`, icon: CalendarDays },
+        { text: promoOffer.regularPriceLabel ? `Depois ${promoOffer.regularPriceLabel}/mês` : "Depois valor cheio do plano", icon: Tag },
+        { text: "Acesso liberado após o pagamento", icon: Zap },
+        { text: "Cancele quando quiser · sem fidelidade", icon: ShieldCheck },
+      ]
+    : [
+        { text: "7 dias grátis, sem cobrança inicial", icon: CalendarDays },
+        { text: "Pagamento seguro processado pela Stripe", icon: ShieldCheck },
+        { text: "Acesso liberado automaticamente", icon: Zap },
+        { text: "Seus dados de pagamento não ficam armazenados no EasyCare", icon: LockKeyhole },
+      ];
   const planCards = hasCustomPlan
     ? [{
       id: "custom" as BillingPlanId,
@@ -468,10 +500,14 @@ export default function CheckoutPage() {
                 Checkout seguro
               </p>
               <h1 className="mt-4 text-2xl font-extrabold leading-tight tracking-normal text-white">
-                Comece agora. Os primeiros 7 dias são por nossa conta.
+                {promoOffer
+                  ? `Ano novo, cuidado organizado: 1º mês por ${promoOffer.firstMonthPriceLabel}.`
+                  : "Comece agora. Os primeiros 7 dias são por nossa conta."}
               </h1>
               <p className="mt-4 text-sm leading-6 text-white/68">
-                Teste o EasyCare na sua operação antes da primeira cobrança.
+                {promoOffer
+                  ? `Ative no cartão para liberar o acesso. A partir do 2º mês${promoOffer.regularPriceLabel ? ` cobra ${promoOffer.regularPriceLabel}` : " cobra o valor cheio"}. Sem fidelidade.`
+                  : "Teste o EasyCare na sua operação antes da primeira cobrança."}
               </p>
 
               <div className="mt-7 space-y-4 text-sm font-semibold leading-6 text-white/88">
@@ -529,8 +565,15 @@ export default function CheckoutPage() {
                   </div>
                 )}
 
-                <div className="mt-4 grid gap-4 md:grid-cols-3">
-                  {planCards.map((plan) => {
+                {promoOffer ? (
+                  <div className="mt-4 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+                    Oferta de ano novo: plano mensal com <strong>{promoOffer.firstMonthPriceLabel}</strong> no 1º mês
+                    {promoOffer.regularPriceLabel ? ` · depois ${promoOffer.regularPriceLabel}/mês` : ""}. Só cartão.
+                  </div>
+                ) : null}
+
+                <div className={`mt-4 grid gap-4 ${promoOffer ? "md:grid-cols-1 max-w-md" : "md:grid-cols-3"}`}>
+                  {(promoOffer ? planCards.filter((plan) => plan.id === "monthly" || plan.id === "custom") : planCards).map((plan) => {
                     const isSelected = selectedPlan === plan.id;
                     const Icon = plan.icon;
                     const isGreen = plan.tone === "green";
@@ -539,7 +582,7 @@ export default function CheckoutPage() {
                         key={plan.id}
                         type="button"
                         aria-pressed={isSelected}
-                        disabled={!plan.configured || checkoutStarted}
+                        disabled={!plan.configured || checkoutStarted || Boolean(promoOffer && plan.id !== "monthly" && plan.id !== "custom")}
                         onClick={() => {
                           setSelectedPlan(plan.id);
                           setPlanTouched(true);
@@ -646,7 +689,11 @@ export default function CheckoutPage() {
                   disabled={!selectedPlanOption?.configured || checkoutStarted || billingPlansQuery.isLoading || stripeConfigQuery.isLoading || !embeddedCheckoutConfigured}
                   onClick={() => setCheckoutStarted(true)}
                 >
-                  {checkoutStarted ? "Checkout iniciado" : "Começar meus 7 dias grátis"}
+                  {checkoutStarted
+                    ? "Checkout iniciado"
+                    : promoOffer
+                      ? `Ativar por ${promoOffer.firstMonthPriceLabel}`
+                      : "Começar meus 7 dias grátis"}
                   {!checkoutStarted && <ArrowRight className="absolute right-6 h-5 w-5" />}
                 </Button>
                 <p className="mt-2 text-center text-sm font-semibold leading-5 text-[#53657A]">

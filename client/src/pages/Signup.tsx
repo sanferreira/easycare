@@ -131,13 +131,18 @@ export default function Signup() {
     staleTime: 30_000,
   });
   const promoActive = Boolean(promoQuery.data?.active);
+  const promoLabel = promoQuery.data?.firstMonthPriceLabel || "R$ 1,00";
+  const regularPriceLabel = promoQuery.data?.regularPriceLabel;
+  const promoHeadline = regularPriceLabel
+    ? `Ano novo, cuidado organizado: traga sua operação pro EasyCare por apenas ${promoLabel} no primeiro mês · depois ${regularPriceLabel}/mês`
+    : `Ano novo, cuidado organizado: traga sua operação pro EasyCare por apenas ${promoLabel} no primeiro mês`;
   const supportUrl = useMemo(
     () => buildSupportWhatsappUrl(
       promoActive
-        ? "Olá! Quero começar no EasyCare com a oferta de R$1 no primeiro mês."
+        ? `Olá! Quero começar no EasyCare com a oferta de ${promoLabel} no primeiro mês.`
         : "Olá! Quero ajuda para começar meu teste grátis do EasyCare.",
     ),
-    [promoActive],
+    [promoActive, promoLabel],
   );
 
   useEffect(() => {
@@ -231,7 +236,29 @@ export default function Signup() {
       />
       <div className="pointer-events-none absolute inset-0 z-0 bg-[linear-gradient(90deg,rgba(34,211,238,0.08)_0%,rgba(31,111,235,0.04)_42%,rgba(255,255,255,0)_100%)]" />
 
-      <header className="relative z-10 border-b border-white/10 bg-[#050B1F]/48 backdrop-blur-md">
+      {promoActive ? (
+        <div className="relative z-20 promo-marquee" aria-label="Promoção de ano novo EasyCare">
+          <div className="promo-marquee-track">
+            {[0, 1].map((loop) => (
+              <div key={loop} className="promo-marquee-group" aria-hidden={loop === 1}>
+                {[
+                  promoHeadline,
+                  `Restam ${promoQuery.data?.remaining ?? 0} de ${promoQuery.data?.limit ?? 50} vagas`,
+                  "Cancele quando quiser · sem fidelidade",
+                  "Pagamento só no cartão no 1º mês",
+                ].map((text) => (
+                  <span key={`${loop}-${text}`} className="promo-marquee-item">
+                    <span className="promo-marquee-dot" />
+                    {text}
+                  </span>
+                ))}
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      <header className="sticky top-0 z-10 border-b border-white/10 bg-[#050B1F]/85 backdrop-blur-md">
         <div className="mx-auto flex h-20 w-full max-w-7xl items-center justify-between px-5 sm:px-8">
           <Link href="/" className="inline-flex items-center" aria-label="EasyCare">
             <img src="/brand/logo-easycare-header.png" alt="EasyCare" className="h-10 w-auto object-contain" />
@@ -259,7 +286,7 @@ export default function Signup() {
             <div className="inline-flex items-center gap-2 rounded-md border border-[#22D3EE]/25 bg-white/5 px-3 py-2 text-sm font-extrabold text-[#76DFFF]">
               <ShieldCheck className="h-4 w-4" />
               {promoActive
-                ? `1º mês ${promoQuery.data?.firstMonthPriceLabel || "R$ 1,00"} · ${promoQuery.data?.remaining ?? 0} de ${promoQuery.data?.limit ?? 50} vagas`
+                ? `Ano novo · 1º mês ${promoLabel} · ${promoQuery.data?.remaining ?? 0}/${promoQuery.data?.limit ?? 50} vagas`
                 : "7 dias grátis"}
             </div>
             <h1 className="mt-6 max-w-full break-words text-3xl font-extrabold leading-tight tracking-normal text-white sm:text-5xl">
@@ -267,15 +294,15 @@ export default function Signup() {
             </h1>
             <p className="mt-5 max-w-full break-words text-base leading-8 text-white/68 sm:text-lg">
               {promoActive
-                ? `Oferta limitada: ${promoQuery.data?.firstMonthPriceLabel || "R$ 1,00"} no 1º mês${promoQuery.data?.regularPriceLabel ? `, depois ${promoQuery.data.regularPriceLabel}/mês` : ""}. Pagamento só no cartão. Cancele quando quiser · sem fidelidade.`
+                ? `${promoHeadline}. Pagamento só no cartão. Cancele quando quiser.`
                 : "Informe os dados, escolha se prefere pagar com cartão ou boleto depois do teste e entre no sistema na hora. Sem cobrança nos primeiros 7 dias."}
             </p>
             <div className="mt-8 grid gap-3 text-sm font-semibold text-white/72">
               {(promoActive
                 ? [
-                    "Sem trial — ative com R$1 no cartão para liberar o acesso.",
-                    promoQuery.data?.regularPriceLabel
-                      ? `A partir do 2º mês: ${promoQuery.data.regularPriceLabel}/mês.`
+                    `Sem trial — ative com ${promoLabel} no cartão para liberar o acesso.`,
+                    regularPriceLabel
+                      ? `A partir do 2º mês: ${regularPriceLabel}/mês.`
                       : "A partir do 2º mês cobra o valor cheio do plano.",
                     "Cancele quando quiser · sem fidelidade.",
                   ]
@@ -308,11 +335,11 @@ export default function Signup() {
               <div className="p-6 sm:p-8">
                 <div className="mb-6">
                   <h2 className="text-2xl font-extrabold tracking-normal text-[#25314B]">
-                    {promoActive ? "Começar com R$1 no 1º mês" : "Começar teste grátis"}
+                    {promoActive ? `Começar por ${promoLabel}` : "Começar teste grátis"}
                   </h2>
                   <p className="mt-2 max-w-full break-words text-sm leading-6 text-[#65758B]">
                     {promoActive
-                      ? `Preencha os dados. Depois do cadastro você ativa no cartão por ${promoQuery.data?.firstMonthPriceLabel || "R$ 1,00"} (restam ${promoQuery.data?.remaining ?? 0} vagas).`
+                      ? `Preencha os dados. Em seguida ative no cartão por ${promoLabel} para liberar o acesso (restam ${promoQuery.data?.remaining ?? 0} vagas). Sem trial neste período.`
                       : "Preencha os dados e escolha a forma de pagamento para depois do trial."}
                   </p>
                   {promoActive ? (
@@ -457,7 +484,9 @@ export default function Signup() {
                           Pagamento pela Stripe
                         </p>
                         <p className="mt-1 text-xs leading-5 text-[#65758B]">
-                          Depois do teste, a cobrança é online na Stripe. Dá pra pagar com cartão ou boleto no próprio checkout.
+                          {promoActive
+                            ? `Após o cadastro você ativa no cartão por ${promoLabel}. A partir do 2º mês${regularPriceLabel ? ` cobra ${regularPriceLabel}` : " cobra o valor cheio"}. Sem boleto nesta oferta.`
+                            : "Depois do teste, a cobrança é online na Stripe. Dá pra pagar com cartão ou boleto no próprio checkout."}
                         </p>
                       </div>
                       <input type="hidden" {...form.register("paymentMethod")} value="stripe" />
@@ -471,12 +500,14 @@ export default function Signup() {
                       {signupMutation.isPending ? (
                         <>
                           <Loader2 className="h-4 w-4 animate-spin" />
-                          Liberando seu teste...
+                          {promoActive ? "Criando sua conta..." : "Liberando seu teste..."}
                         </>
                       ) : (
                         <>
                           <Rocket className="h-4 w-4" />
-                          Começar 7 dias grátis
+                          {promoActive
+                            ? `Começar por ${promoLabel}`
+                            : "Começar 7 dias grátis"}
                           <ArrowRight className="h-4 w-4" />
                         </>
                       )}

@@ -703,7 +703,13 @@ export default function Billing() {
           <div className="border-t border-slate-200 bg-white px-6 py-2.5 lg:px-6">
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
               {[
-                { title: "7 dias grátis", text: "Teste o sistema completo sem cobrança inicial.", icon: CalendarDays },
+                {
+                  title: promoOffer ? `1º mês ${promoOffer.firstMonthPriceLabel}` : "7 dias grátis",
+                  text: promoOffer
+                    ? "Ative no cartão para liberar o acesso. Sem fidelidade."
+                    : "Teste o sistema completo sem cobrança inicial.",
+                  icon: CalendarDays,
+                },
                 { title: "Pagamento seguro", text: "Processado pela Stripe com máxima segurança.", icon: ShieldCheck },
                 { title: "Ativação automática", text: "Acesso liberado assim que o pagamento for confirmado.", icon: Zap },
                 { title: "Suporte especializado", text: "Conte com nosso time durante o onboarding.", icon: Headphones },

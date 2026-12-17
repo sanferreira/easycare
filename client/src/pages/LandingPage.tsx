@@ -866,10 +866,10 @@ export default function LandingPage() {
   const supportWhatsappUrl = useMemo(
     () => buildSupportWhatsappUrl(
       promoActive
-        ? "Olá! Quero conhecer o EasyCare e a promoção de R$1 no primeiro mês."
+        ? `Olá! Quero conhecer o EasyCare e a promoção de ${promoLabel} no primeiro mês.`
         : "Olá! Quero conhecer o EasyCare e começar meu teste grátis.",
     ),
-    [promoActive],
+    [promoActive, promoLabel],
   );
   const paymentSteps = useMemo(() => buildPaymentSteps(promoActive), [promoActive]);
   const faqs = useMemo(() => buildFaqs(promoActive, promoLabel), [promoActive, promoLabel]);
@@ -912,8 +912,36 @@ export default function LandingPage() {
     },
   ];
 
+  const promoHeadline = regularMonthlyLabel
+    ? `Ano novo, cuidado organizado: traga sua operação pro EasyCare por apenas ${promoLabel} no primeiro mês · depois ${regularMonthlyLabel}/mês`
+    : `Ano novo, cuidado organizado: traga sua operação pro EasyCare por apenas ${promoLabel} no primeiro mês`;
+  const promoSlots = `Restam ${promoQuery.data?.remaining ?? 0} de ${promoQuery.data?.limit ?? 50} vagas`;
+
   return (
     <div className="min-h-screen bg-white text-[#05203C]">
+      {promoActive ? (
+        <div className="promo-marquee" aria-label="Promoção de ano novo EasyCare">
+          <div className="promo-marquee-track">
+            {[0, 1].map((loop) => (
+              <div key={loop} className="promo-marquee-group" aria-hidden={loop === 1}>
+                {[
+                  { icon: true, text: promoHeadline },
+                  { icon: false, text: promoSlots },
+                  { icon: false, text: "Cancele quando quiser · sem fidelidade" },
+                  { icon: false, text: "Pagamento só no cartão no 1º mês" },
+                  { icon: false, text: "Menos planilha. Mais rotina no EasyCare." },
+                ].map((item) => (
+                  <span key={`${loop}-${item.text}`} className="promo-marquee-item">
+                    {item.icon ? <Gift className="h-4 w-4 shrink-0 text-emerald-700" /> : <span className="promo-marquee-dot" />}
+                    {item.text}
+                  </span>
+                ))}
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
       <header className="sticky top-0 z-50 border-b border-[#D8E7F5] bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 sm:px-8">
           <EasyCareLogo />
@@ -935,46 +963,13 @@ export default function LandingPage() {
               <Link href="/login">Entrar</Link>
             </Button>
             <Button asChild className="hidden h-10 rounded-md bg-[#0B5CAB] px-4 text-white hover:bg-[#084B8A] sm:inline-flex">
-              <Link href="/signup">{promoActive ? `R$1 no 1º mês` : "Teste grátis"}</Link>
+              <Link href="/signup">{promoActive ? `Começar por ${promoLabel}` : "Teste grátis"}</Link>
             </Button>
           </div>
         </div>
       </header>
 
       <main>
-        {promoActive ? (
-          <div className="promo-marquee" aria-label="Promoção de ano novo EasyCare">
-            <div className="promo-marquee-track">
-              {[0, 1].map((loop) => (
-                <div key={loop} className="promo-marquee-group" aria-hidden={loop === 1}>
-                  {[
-                    { icon: true, text: "Ano novo, operação no controle" },
-                    { icon: false, text: `1º mês por ${promoLabel}` },
-                    {
-                      icon: false,
-                      text: regularMonthlyLabel
-                        ? `Depois ${regularMonthlyLabel}/mês`
-                        : "Depois valor cheio do plano",
-                    },
-                    {
-                      icon: false,
-                      text: `Restam ${promoQuery.data?.remaining ?? 0} de ${promoQuery.data?.limit ?? 50} vagas`,
-                    },
-                    { icon: false, text: "Cancele quando quiser · sem fidelidade" },
-                    { icon: false, text: "Comece 2026 sem planilha solta" },
-                    { icon: false, text: "Menos WhatsApp. Mais rotina no EasyCare." },
-                  ].map((item) => (
-                    <span key={`${loop}-${item.text}`} className="promo-marquee-item">
-                      {item.icon ? <Gift className="h-4 w-4 shrink-0 text-emerald-700" /> : <span className="promo-marquee-dot" />}
-                      {item.text}
-                    </span>
-                  ))}
-                </div>
-              ))}
-            </div>
-          </div>
-        ) : null}
-
         <section className="relative isolate overflow-hidden border-b border-[#D8E7F5] bg-white">
           <img
             src="/landing/easycare-hero.png"
@@ -993,8 +988,8 @@ export default function LandingPage() {
           <div className="mx-auto flex min-h-[540px] max-w-7xl items-center px-5 py-16 sm:px-8 lg:min-h-[610px]">
             <div className="w-full min-w-0 max-w-2xl">
               {promoActive ? (
-                <div className="mb-5 inline-flex rounded-md border border-emerald-200 bg-emerald-50/90 px-3 py-2 text-sm font-extrabold text-emerald-800">
-                  Ano novo, operação no controle · 1º mês {promoLabel}
+                <div className="mb-5 inline-flex max-w-xl rounded-md border border-emerald-200 bg-emerald-50/90 px-3 py-2 text-sm font-extrabold leading-5 text-emerald-800">
+                  Ano novo, cuidado organizado · 1º mês por {promoLabel}
                 </div>
               ) : null}
               <h1 className="max-w-[20rem] break-words text-3xl font-extrabold leading-tight tracking-normal text-[#05203C] sm:max-w-2xl sm:text-5xl lg:text-6xl">
@@ -1149,7 +1144,7 @@ export default function LandingPage() {
               title="Planos para cada tamanho de operação."
               text={
                 promoActive
-                  ? `Ano novo, operação no controle. Todos com os mesmos recursos — mensal por ${promoLabel} no 1º mês${regularMonthlyLabel ? ` (depois ${regularMonthlyLabel}/mês)` : ""}. Sem fidelidade.`
+                  ? `Ano novo, cuidado organizado: traga sua operação pro EasyCare por apenas ${promoLabel} no primeiro mês${regularMonthlyLabel ? ` · depois ${regularMonthlyLabel}/mês` : ""}. Todos os planos com os mesmos recursos. Sem fidelidade.`
                   : "Escolha mensal, semestral ou anual — todos com 7 dias grátis e acesso completo. Depois do teste, pague com cartão ou boleto."
               }
               centered
