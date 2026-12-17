@@ -134,7 +134,7 @@ export default function Signup() {
   const promoLabel = promoQuery.data?.firstMonthPriceLabel || "R$ 1,00";
   const regularPriceLabel = promoQuery.data?.regularPriceLabel;
   const promoHeadline = regularPriceLabel
-    ? `Ano novo, cuidado organizado: traga sua operação pro EasyCare por apenas ${promoLabel} no primeiro mês · depois ${regularPriceLabel}/mês`
+    ? `Ano novo, cuidado organizado: traga sua operação pro EasyCare por apenas ${promoLabel} no primeiro mês, depois ${regularPriceLabel}/mês`
     : `Ano novo, cuidado organizado: traga sua operação pro EasyCare por apenas ${promoLabel} no primeiro mês`;
   const supportUrl = useMemo(
     () => buildSupportWhatsappUrl(
@@ -190,8 +190,8 @@ export default function Signup() {
       }
       if (data.promo) {
         toast({
-          title: "Conta criada — ative com R$1",
-          description: `1º mês por ${data.promo.firstMonthPriceLabel}${data.promo.regularPriceLabel ? ` · depois ${data.promo.regularPriceLabel}/mês` : ""}.`,
+          title: "Conta criada. Ative com R$1",
+          description: `1º mês por ${data.promo.firstMonthPriceLabel}${data.promo.regularPriceLabel ? `, depois ${data.promo.regularPriceLabel}/mês` : ""}.`,
         });
       } else {
         toast({
@@ -243,7 +243,7 @@ export default function Signup() {
               <div key={loop} className="promo-marquee-group" aria-hidden={loop === 1}>
                 {[
                   promoHeadline,
-                  "Cancele quando quiser · sem fidelidade",
+                  "Cancele quando quiser, sem fidelidade",
                   "Menos planilha. Mais rotina no EasyCare.",
                 ].map((text) => (
                   <span key={`${loop}-${text}`} className="promo-marquee-item">
@@ -285,7 +285,7 @@ export default function Signup() {
             <div className="inline-flex items-center gap-2 rounded-md border border-[#22D3EE]/25 bg-white/5 px-3 py-2 text-sm font-extrabold text-[#76DFFF]">
               <ShieldCheck className="h-4 w-4" />
               {promoActive
-                ? `Ano novo · 1º mês por ${promoLabel}`
+                ? `Ano novo. 1º mês por ${promoLabel}`
                 : "7 dias grátis"}
             </div>
             <h1 className="mt-6 max-w-full break-words text-3xl font-extrabold leading-tight tracking-normal text-white sm:text-5xl">
@@ -303,11 +303,11 @@ export default function Signup() {
                     regularPriceLabel
                       ? `A partir do 2º mês: ${regularPriceLabel}/mês.`
                       : "A partir do 2º mês cobra o valor cheio do plano.",
-                    "Cancele quando quiser · sem fidelidade.",
+                    "Cancele quando quiser, sem fidelidade.",
                   ]
                 : [
                     "Acesso liberado imediatamente após o cadastro.",
-                    "Cartão ou boleto — você escolhe como pagar depois.",
+                    "Cartão ou boleto: você escolhe como pagar depois.",
                     "Suporte pelo WhatsApp durante a implantação.",
                   ]
               ).map((item) => (
@@ -344,7 +344,7 @@ export default function Signup() {
                   {promoActive ? (
                     <div className="mt-3 inline-flex items-center gap-2 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800">
                       <CreditCard className="h-3.5 w-3.5" />
-                      Cancele quando quiser · sem fidelidade
+                      Cancele quando quiser, sem fidelidade
                     </div>
                   ) : null}
                   {referralCode ? (

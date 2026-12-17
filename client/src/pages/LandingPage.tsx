@@ -400,7 +400,7 @@ function buildPaymentSteps(promoActive: boolean) {
     return [
       "Cadastre a instituição no site.",
       "Ative com R$1 no 1º mês para liberar o acesso.",
-      "A partir do 2º mês cobra o valor cheio. Cancele quando quiser · sem fidelidade.",
+      "A partir do 2º mês cobra o valor cheio. Cancele quando quiser, sem fidelidade.",
     ];
   }
   return [
@@ -423,7 +423,7 @@ function buildFaqs(promoActive: boolean, promoLabel: string) {
     {
       question: promoActive ? "A promoção de R$1 cobra no começo?" : "O teste grátis cobra algo no começo?",
       answer: promoActive
-        ? `Sim — ${promoLabel} no 1º mês libera o acesso. Depois do 1º mês, cobra o valor cheio do plano. Sem fidelidade.`
+        ? `Sim. ${promoLabel} no 1º mês libera o acesso. Depois cobra o valor cheio do plano, sem fidelidade.`
         : "Não. Você cadastra a instituição, escolhe se prefere pagar com cartão ou boleto depois, e já entra com 7 dias grátis. A cobrança só acontece após o período de teste.",
     },
     {
@@ -460,7 +460,7 @@ function TrialCtaPanel({
     ? [
         ["1", "Cadastre a instituição no site."],
         ["2", "Ative com R$1 no 1º mês."],
-        ["3", "Acesso liberado — cancele quando quiser."],
+        ["3", "Acesso liberado. Cancele quando quiser."],
       ]
     : [
         ["1", "Cadastre a instituição e escolha cartão ou boleto."],
@@ -913,7 +913,7 @@ export default function LandingPage() {
   ];
 
   const promoHeadline = regularMonthlyLabel
-    ? `Ano novo, cuidado organizado: traga sua operação pro EasyCare por apenas ${promoLabel} no primeiro mês · depois ${regularMonthlyLabel}/mês`
+    ? `Ano novo, cuidado organizado: traga sua operação pro EasyCare por apenas ${promoLabel} no primeiro mês, depois ${regularMonthlyLabel}/mês`
     : `Ano novo, cuidado organizado: traga sua operação pro EasyCare por apenas ${promoLabel} no primeiro mês`;
 
   return (
@@ -925,7 +925,7 @@ export default function LandingPage() {
               <div key={loop} className="promo-marquee-group" aria-hidden={loop === 1}>
                 {[
                   { icon: true, text: promoHeadline },
-                  { icon: false, text: "Cancele quando quiser · sem fidelidade" },
+                  { icon: false, text: "Cancele quando quiser, sem fidelidade" },
                   { icon: false, text: "Menos planilha. Mais rotina no EasyCare." },
                   { icon: false, text: "Comece 2026 com a operação organizada" },
                 ].map((item) => (
@@ -987,7 +987,7 @@ export default function LandingPage() {
             <div className="w-full min-w-0 max-w-2xl">
               {promoActive ? (
                 <div className="mb-5 inline-flex max-w-xl rounded-md border border-emerald-200 bg-emerald-50/90 px-3 py-2 text-sm font-extrabold leading-5 text-emerald-800">
-                  Ano novo, cuidado organizado · 1º mês por {promoLabel}
+                  Ano novo, cuidado organizado. 1º mês por {promoLabel}
                 </div>
               ) : null}
               <h1 className="max-w-[20rem] break-words text-3xl font-extrabold leading-tight tracking-normal text-[#05203C] sm:max-w-2xl sm:text-5xl lg:text-6xl">
@@ -1142,8 +1142,8 @@ export default function LandingPage() {
               title="Planos para cada tamanho de operação."
               text={
                 promoActive
-                  ? `Ano novo, cuidado organizado: traga sua operação pro EasyCare por apenas ${promoLabel} no primeiro mês${regularMonthlyLabel ? ` · depois ${regularMonthlyLabel}/mês` : ""}. Todos os planos com os mesmos recursos. Sem fidelidade.`
-                  : "Escolha mensal, semestral ou anual — todos com 7 dias grátis e acesso completo. Depois do teste, pague com cartão ou boleto."
+                  ? `Ano novo, cuidado organizado: traga sua operação pro EasyCare por apenas ${promoLabel} no primeiro mês${regularMonthlyLabel ? `, depois ${regularMonthlyLabel}/mês` : ""}. Todos os planos com os mesmos recursos, sem fidelidade.`
+                  : "Escolha mensal, semestral ou anual. Todos com 7 dias grátis e acesso completo. Depois do teste, pague com cartão ou boleto."
               }
               centered
             />
@@ -1181,7 +1181,7 @@ export default function LandingPage() {
                         <span className="mb-1 text-sm font-bold text-[#53657A]">no 1º mês</span>
                       </div>
                       <p className="mt-2 text-sm text-[#53657A]">
-                        Depois {regularMonthlyLabel || "valor cheio"}/mês · até {card.patients} pacientes
+                        Depois {regularMonthlyLabel || "valor cheio"}/mês, até {card.patients} pacientes
                       </p>
                     </div>
                   ) : (
@@ -1215,7 +1215,7 @@ export default function LandingPage() {
                   </Button>
                   {card.featured && promoActive ? (
                     <p className="mt-3 text-center text-xs font-semibold text-[#53657A]">
-                      Cancele quando quiser · sem fidelidade
+                      Cancele quando quiser, sem fidelidade
                     </p>
                   ) : null}
                 </article>
@@ -1316,7 +1316,7 @@ export default function LandingPage() {
                 {(promoActive
                   ? [
                       `${promoLabel} no 1º mês`,
-                      "Cancele quando quiser · sem fidelidade",
+                      "Cancele quando quiser, sem fidelidade",
                       "Suporte pelo WhatsApp na implantação",
                     ]
                   : [

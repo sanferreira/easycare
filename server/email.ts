@@ -190,8 +190,8 @@ export async function sendSignupWelcomeEmail(input: SignupWelcomeEmailInput) {
     from: getFromEmail(),
     to: input.to,
     subject: isPromo
-      ? `Sua conta EasyCare está pronta — 1º mês por ${input.promoOffer!.firstMonthPriceLabel}`
-      : `Sua conta EasyCare está pronta — ${input.trialDays} dias grátis`,
+      ? `Sua conta EasyCare está pronta. 1º mês por ${input.promoOffer!.firstMonthPriceLabel}`
+      : `Sua conta EasyCare está pronta. ${input.trialDays} dias grátis`,
     html: emailShell(`Olá, ${input.adminName}!`, `
       <p style="margin:16px 0 0;color:#405875;font-size:15px;line-height:1.7;">
         ${intro}
@@ -236,7 +236,7 @@ export async function sendSignupCommercialAlertEmail(input: SignupCommercialEmai
   const trialEnds = formatDatePtBr(input.trialEndsAt);
   const isPromo = Boolean(input.promoOffer);
   const boletoHint = isPromo
-    ? `<p style="margin:16px 0 0;color:#405875;font-size:14px;line-height:1.6;">Cliente entrou na promo <strong>${escapeHtml(input.promoOffer!.firstMonthPriceLabel)} no 1º mês</strong>${input.promoOffer!.regularPriceLabel ? ` (depois ${escapeHtml(input.promoOffer!.regularPriceLabel)}/mês)` : ""}. Sem trial — precisa pagar no cartão para liberar.</p>`
+    ? `<p style="margin:16px 0 0;color:#405875;font-size:14px;line-height:1.6;">Cliente entrou na promo <strong>${escapeHtml(input.promoOffer!.firstMonthPriceLabel)} no 1º mês</strong>${input.promoOffer!.regularPriceLabel ? ` (depois ${escapeHtml(input.promoOffer!.regularPriceLabel)}/mês)` : ""}. Sem trial: precisa pagar para liberar.</p>`
     : input.paymentMethod === "manual_boleto"
       ? "<p style=\"margin:16px 0 0;color:#9A3412;font-size:14px;line-height:1.6;\"><strong>Ação:</strong> cliente escolheu boleto manual. Enviar cobrança pela equipe antes do fim do teste.</p>"
       : "<p style=\"margin:16px 0 0;color:#405875;font-size:14px;line-height:1.6;\">Cliente escolheu Stripe (cartão ou boleto no checkout). Pode ativar em Cobrança após o teste.</p>";

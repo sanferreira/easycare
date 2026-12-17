@@ -379,7 +379,7 @@ export default function Billing() {
     ? "Sua organização tem acesso permanente ao EasyCare, sem cobrança recorrente."
     : isRestricted
       ? promoOffer
-        ? `Oferta especial: ${promoOffer.firstMonthPriceLabel} no primeiro mês${promoOffer.regularPriceLabel ? `, depois ${promoOffer.regularPriceLabel}/mês` : ""}. Cancele quando quiser · sem fidelidade.`
+        ? `Oferta especial: ${promoOffer.firstMonthPriceLabel} no primeiro mês${promoOffer.regularPriceLabel ? `, depois ${promoOffer.regularPriceLabel}/mês` : ""}. Cancele quando quiser, sem fidelidade.`
         : "Escolha um plano e conclua a ativação na Stripe (cartão ou boleto). Assim que o pagamento for confirmado, o EasyCare libera o acesso automaticamente."
       : view.text;
   const activationTitle = isLifetime

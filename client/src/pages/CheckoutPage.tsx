@@ -276,7 +276,7 @@ export default function CheckoutPage() {
         { text: `1º mês por ${promoOffer.firstMonthPriceLabel}`, icon: CalendarDays },
         { text: promoOffer.regularPriceLabel ? `Depois ${promoOffer.regularPriceLabel}/mês` : "Depois valor cheio do plano", icon: Tag },
         { text: "Acesso liberado após o pagamento", icon: Zap },
-        { text: "Cancele quando quiser · sem fidelidade", icon: ShieldCheck },
+        { text: "Cancele quando quiser, sem fidelidade", icon: ShieldCheck },
       ]
     : [
         { text: "7 dias grátis, sem cobrança inicial", icon: CalendarDays },
@@ -568,7 +568,7 @@ export default function CheckoutPage() {
                 {promoOffer ? (
                   <div className="mt-4 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
                     Oferta de ano novo: plano mensal com <strong>{promoOffer.firstMonthPriceLabel}</strong> no 1º mês
-                    {promoOffer.regularPriceLabel ? ` · depois ${promoOffer.regularPriceLabel}/mês` : ""}.
+                    {promoOffer.regularPriceLabel ? `, depois ${promoOffer.regularPriceLabel}/mês` : ""}.
                   </div>
                 ) : null}
 
