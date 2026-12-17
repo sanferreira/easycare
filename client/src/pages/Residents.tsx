@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Input } from "@/components/ui/input";
 import AdmissaoWizard from "@/components/AdmissaoWizard";
+import { ResidentOccurrenceSection } from "@/components/prontuario/ResidentOccurrenceSection";
 import {
   Table,
   TableBody,
@@ -45,7 +46,7 @@ import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Plus, Search, Trash2, Phone, Bed, Pencil, Eye, EyeOff, Globe, Sun, Moon, Timer, ClipboardList, Calendar as CalendarIcon, FileText, Download, Upload, MapPin, Link2, MessageCircle } from "lucide-react";
+import { Plus, Search, Trash2, Phone, Bed, Pencil, Eye, EyeOff, Globe, Sun, Moon, Timer, ClipboardList, Calendar as CalendarIcon, FileText, Download, Upload, MapPin, Link2, MessageCircle, Users, Home, UserRound } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -54,13 +55,13 @@ import {
   type ResidentFormInput,
   type Resident,
   type Medication,
-  type Occurrence,
   type ShiftAssignment,
   type FamilyMember,
   type PatientDocument,
   type Contract,
 } from "@shared/schema";
 import { addDays, format } from "date-fns";
+import { fetchAddressByCep } from "@/lib/cep";
 import { digitsOnly, maskCep, maskCpf, maskPhoneBR } from "@/lib/masks";
 import { imageFileToDataUrl } from "@/lib/imageUpload";
 import { toDateInputValue } from "@/lib/date";
@@ -105,20 +106,10 @@ type MedicationDoseScheduleResponse = {
   generatedAt: string;
   doses: MedicationDoseScheduleItem[];
 };
-type OccurrenceWithResident = Occurrence & { residentName?: string };
 type ShiftWithDetails = ShiftAssignment & { residentName?: string; staffName?: string };
 type ContractWithResident = Contract & { residentName?: string };
 type PatientDocumentItem = PatientDocument;
 type ResidentDetailsTab = "medications" | "documents" | "shifts" | "occurrences" | "family" | "contracts";
-
-type ViaCepPayload = {
-  cep?: string;
-  logradouro?: string;
-  bairro?: string;
-  localidade?: string;
-  uf?: string;
-  erro?: boolean;
-};
 
 const MAX_PATIENT_DOCUMENT_BYTES = 15 * 1024 * 1024;
 
@@ -140,33 +131,6 @@ function readDocumentFileAsDataUrl(file: File): Promise<string> {
     reader.onerror = () => reject(new Error("Não foi possível ler o arquivo."));
     reader.readAsDataURL(file);
   });
-}
-
-async function fetchResidentAddressByCep(cep: string): Promise<{
-  cep: string;
-  address: string;
-  neighborhood: string;
-  city: string;
-  state: string;
-}> {
-  const normalizedCep = digitsOnly(cep);
-  if (normalizedCep.length !== 8) {
-    throw new Error("Informe um CEP válido com 8 dígitos.");
-  }
-
-  const response = await fetch(`https://viacep.com.br/ws/${normalizedCep}/json/`);
-  if (!response.ok) throw new Error("Não foi possível consultar o ViaCEP.");
-
-  const data: ViaCepPayload = await response.json();
-  if (data.erro) throw new Error("CEP não encontrado.");
-
-  return {
-    cep: maskCep(data.cep || normalizedCep),
-    address: data.logradouro || "",
-    neighborhood: data.bairro || "",
-    city: data.localidade || "",
-    state: data.uf || "",
-  };
 }
 
 function formatFileSize(bytes?: number | null): string {
@@ -308,14 +272,6 @@ const residentShiftSchema = z.object({
     });
   }
 });
-const residentOccurrenceSchema = z.object({
-  type: z.string().min(2, "Tipo obrigatorio"),
-  description: z.string().min(5, "Descricao obrigatoria"),
-  severity: z.enum(["low", "medium", "high", "critical"]).default("low"),
-  status: z.enum(["open", "in_progress", "resolved"]).default("open"),
-  resolution: z.string().optional(),
-});
-
 const medicationStatusLabel: Record<string, string> = {
   active: "Ativo",
   suspended: "Suspenso",
@@ -426,19 +382,6 @@ const medicationAdministrationStatusLabel: Record<
   skipped: "Não administrado",
   refused: "Recusado",
   late: "Atrasado",
-};
-
-const occurrenceSeverityLabel: Record<string, string> = {
-  low: "Leve",
-  medium: "Moderada",
-  high: "Grave",
-  critical: "Critica",
-};
-
-const occurrenceStatusLabel: Record<string, string> = {
-  open: "Aberta",
-  in_progress: "Em andamento",
-  resolved: "Resolvida",
 };
 
 const shiftTypeLabel: Record<string, string> = {
@@ -721,17 +664,30 @@ export default function Residents() {
   const canManageDocuments = canAccessRoute(user?.role, "/prontuario", environmentSettings?.roleRoutes);
   const canManageContracts = canAccessRoute(user?.role, "/financeiro", environmentSettings?.roleRoutes);
 
+  const residentList = residents ?? [];
+
   const residentStatusFilterOptions = useMemo(() => {
-    const list = residents ?? [];
-    const countByStatus = (status: string) => list.filter((resident) => resident.status === status).length;
+    const countByStatus = (status: string) => residentList.filter((resident) => resident.status === status).length;
 
     return [
-      { value: "all" as const, label: "Todos", count: list.length },
+      { value: "all" as const, label: "Todos", count: residentList.length },
       { value: "active" as const, label: "Ativos", count: countByStatus("active") },
       { value: "inactive" as const, label: "Inativos", count: countByStatus("inactive") },
       { value: "deceased" as const, label: "Falecidos", count: countByStatus("deceased") },
     ];
-  }, [residents]);
+  }, [residentList]);
+
+  const residentKpis = useMemo(() => {
+    const active = residentList.filter((resident) => resident.status === "active").length;
+    const inactive = residentList.filter((resident) => resident.status === "inactive").length;
+    const homeCare = residentList.filter((resident) => resident.careType === "home_care").length;
+    return {
+      total: residentList.length,
+      active,
+      inactive,
+      homeCare,
+    };
+  }, [residentList]);
 
   const filteredResidents = residents?.filter((resident) => {
     const normalizedSearch = search.trim().toLowerCase();
@@ -768,30 +724,111 @@ export default function Residents() {
   });
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold font-display text-foreground">Pacientes</h1>
-          <p className="text-muted-foreground mt-1">Gerencie os idosos acolhidos na instituição.</p>
-        </div>
-        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
-          <Button variant="outline" className="w-full sm:w-auto" onClick={() => { setEditingResident(null); setIsDialogOpen(true); }} data-testid="button-new-resident">
-            <Plus className="mr-2 h-4 w-4" /> Cadastro Rápido
-          </Button>
-          <Button onClick={() => setIsWizardOpen(true)} className="w-full sm:w-auto shadow-lg shadow-primary/20 gap-2" data-testid="button-nova-admissao">
-            <Plus className="h-4 w-4" /> Nova Admissão
-          </Button>
+    <div className="space-y-6 pb-8">
+      <div className="relative overflow-hidden rounded-3xl border border-border/50 bg-gradient-to-br from-card via-card to-muted/30 px-5 py-5 sm:px-6 sm:py-6">
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,hsl(var(--primary)/0.08),transparent_55%)]" />
+        <div className="relative flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+          <div className="space-y-1.5">
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-border/60 bg-background/70 px-2.5 py-1 text-[11px] font-medium text-muted-foreground backdrop-blur">
+              <Users className="h-3 w-3" />
+              Acolhimento
+            </div>
+            <h1
+              className="text-3xl font-semibold tracking-tight text-foreground"
+              style={{ fontFamily: "var(--font-display)" }}
+            >
+              Pacientes
+            </h1>
+            <p className="max-w-xl text-sm text-muted-foreground">
+              Gerencie os idosos acolhidos na instituição e no home care.
+            </p>
+          </div>
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+            <Button
+              variant="outline"
+              className="w-full sm:w-auto"
+              onClick={() => {
+                setEditingResident(null);
+                setIsDialogOpen(true);
+              }}
+              data-testid="button-new-resident"
+            >
+              <Plus className="mr-2 h-4 w-4" /> Cadastro rápido
+            </Button>
+            <Button
+              onClick={() => setIsWizardOpen(true)}
+              className="w-full gap-2 shadow-lg shadow-primary/20 sm:w-auto"
+              data-testid="button-nova-admissao"
+            >
+              <Plus className="h-4 w-4" /> Nova admissão
+            </Button>
+          </div>
         </div>
       </div>
 
-      <div className="space-y-3 rounded-xl border border-border bg-card p-3 shadow-sm sm:p-4">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="relative overflow-hidden rounded-2xl border border-border/60 bg-card/80 px-4 py-4">
+          <div className="pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full bg-[#1F6FEB] opacity-[0.07]" />
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#1F6FEB16]">
+              <Users className="h-4 w-4 text-[#1F6FEB]" />
+            </div>
+            <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Total</p>
+          </div>
+          <p className="mt-3 text-2xl font-semibold tracking-tight" style={{ fontFamily: "var(--font-display)" }}>
+            {residentKpis.total}
+          </p>
+          <p className="mt-1.5 text-xs text-muted-foreground">Pacientes cadastrados</p>
+        </div>
+        <div className="relative overflow-hidden rounded-2xl border border-border/60 bg-card/80 px-4 py-4">
+          <div className="pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full bg-[#22C55E] opacity-[0.07]" />
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#22C55E16]">
+              <UserRound className="h-4 w-4 text-[#22C55E]" />
+            </div>
+            <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Ativos</p>
+          </div>
+          <p className="mt-3 text-2xl font-semibold tracking-tight" style={{ fontFamily: "var(--font-display)" }}>
+            {residentKpis.active}
+          </p>
+          <p className="mt-1.5 text-xs text-muted-foreground">Em acompanhamento</p>
+        </div>
+        <div className="relative overflow-hidden rounded-2xl border border-border/60 bg-card/80 px-4 py-4">
+          <div className="pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full bg-[#64748B] opacity-[0.07]" />
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#64748B16]">
+              <Bed className="h-4 w-4 text-[#64748B]" />
+            </div>
+            <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Inativos</p>
+          </div>
+          <p className="mt-3 text-2xl font-semibold tracking-tight" style={{ fontFamily: "var(--font-display)" }}>
+            {residentKpis.inactive}
+          </p>
+          <p className="mt-1.5 text-xs text-muted-foreground">Fora do acolhimento ativo</p>
+        </div>
+        <div className="relative overflow-hidden rounded-2xl border border-border/60 bg-card/80 px-4 py-4">
+          <div className="pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full bg-[#22D3EE] opacity-[0.07]" />
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#22D3EE16]">
+              <Home className="h-4 w-4 text-[#22D3EE]" />
+            </div>
+            <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Home care</p>
+          </div>
+          <p className="mt-3 text-2xl font-semibold tracking-tight" style={{ fontFamily: "var(--font-display)" }}>
+            {residentKpis.homeCare}
+          </p>
+          <p className="mt-1.5 text-xs text-muted-foreground">Atendimento domiciliar</p>
+        </div>
+      </div>
+
+      <div className="space-y-3 rounded-2xl border border-border/60 bg-card p-3 shadow-sm sm:p-4">
         <div className="flex items-center gap-2">
-          <Search className="h-4 w-4 sm:h-5 sm:w-5 text-muted-foreground" />
+          <Search className="h-4 w-4 text-muted-foreground sm:h-5 sm:w-5" />
           <Input
             placeholder="Buscar por nome, quarto ou contato..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="border-0 focus-visible:ring-0 bg-transparent px-0 text-sm sm:text-base"
+            className="border-0 bg-transparent px-0 text-sm focus-visible:ring-0 sm:text-base"
           />
         </div>
         <div className="flex gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
@@ -813,18 +850,29 @@ export default function Residents() {
 
       <div className="space-y-3 md:hidden">
         {isLoading ? (
-          <div className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">
+          <div className="rounded-xl border border-dashed border-border bg-muted/20 p-6 text-sm text-muted-foreground">
             Carregando pacientes...
           </div>
+        ) : residentList.length === 0 ? (
+          <div className="flex min-h-[180px] flex-col items-center justify-center rounded-xl border border-dashed border-border bg-muted/20 px-4 py-8 text-center">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <Users className="h-5 w-5" />
+            </div>
+            <p className="mt-3 text-sm font-semibold text-foreground">Nenhum paciente cadastrado</p>
+            <p className="mt-1 text-xs text-muted-foreground">Comece com uma nova admissão ou cadastro rápido.</p>
+            <Button className="mt-4 gap-2" onClick={() => setIsWizardOpen(true)}>
+              <Plus className="h-4 w-4" /> Nova admissão
+            </Button>
+          </div>
         ) : filteredResidents?.length === 0 ? (
-          <div className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">
-            Nenhum paciente encontrado.
+          <div className="rounded-xl border border-dashed border-border bg-muted/20 p-6 text-center text-sm text-muted-foreground">
+            Nenhum paciente encontrado para os filtros atuais.
           </div>
         ) : (
           filteredResidents?.map((resident) => (
             <div
               key={resident.id}
-              className="w-full rounded-lg border border-border bg-card p-3 text-left shadow-sm transition-colors hover:bg-muted/40"
+              className="w-full rounded-xl border border-border bg-card p-3 text-left shadow-sm transition-colors hover:bg-muted/40"
             >
               <div className="flex items-start gap-3">
                 <ResidentAvatar resident={resident} size="md" />
@@ -914,6 +962,7 @@ export default function Residents() {
       </div>
 
       <div className="hidden overflow-hidden rounded-xl border border-border bg-card shadow-sm md:block">
+        <div className="overflow-x-auto">
         <Table>
           <TableHeader className="bg-muted/50">
             <TableRow>
@@ -927,14 +976,28 @@ export default function Residents() {
           <TableBody>
             {isLoading ? (
               <TableRow>
-                <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">
-                  Carregando...
+                <TableCell colSpan={5} className="py-8 text-center text-muted-foreground">
+                  Carregando pacientes...
+                </TableCell>
+              </TableRow>
+            ) : residentList.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={5} className="py-10 text-center">
+                  <div className="mx-auto flex max-w-sm flex-col items-center">
+                    <p className="text-sm font-semibold text-foreground">Nenhum paciente cadastrado</p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Comece com uma nova admissão para organizar o acolhimento.
+                    </p>
+                    <Button className="mt-4 gap-2" onClick={() => setIsWizardOpen(true)}>
+                      <Plus className="h-4 w-4" /> Nova admissão
+                    </Button>
+                  </div>
                 </TableCell>
               </TableRow>
             ) : filteredResidents?.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">
-                  Nenhum paciente encontrado.
+                <TableCell colSpan={5} className="py-8 text-center text-muted-foreground">
+                  Nenhum paciente encontrado para os filtros atuais.
                 </TableCell>
               </TableRow>
             ) : (
@@ -1022,6 +1085,7 @@ export default function Residents() {
             )}
           </TableBody>
         </Table>
+        </div>
       </div>
 
       <ResidentDialog 
@@ -1210,16 +1274,6 @@ function ResidentDetailsDialog({
       ),
   });
 
-  const occurrencesQuery = useQuery<OccurrenceWithResident[]>({
-    queryKey: ["/api/occurrences", "resident-details", residentId],
-    enabled: open && !!resident && canViewOccurrences,
-    queryFn: () =>
-      fetchResidentData<OccurrenceWithResident[]>(
-        `/api/occurrences?residentId=${residentId}`,
-        "Erro ao carregar ocorrências.",
-      ),
-  });
-
   const shiftsQuery = useQuery<ShiftWithDetails[]>({
     queryKey: ["/api/shift-assignments", "resident-details", residentId],
     enabled: open && !!resident && canViewEscalas,
@@ -1295,8 +1349,6 @@ function ResidentDetailsDialog({
   const [editingMedication, setEditingMedication] = useState<MedicationWithResident | null>(null);
   const [isShiftDialogOpen, setIsShiftDialogOpen] = useState(false);
   const [editingShift, setEditingShift] = useState<ShiftWithDetails | null>(null);
-  const [isOccurrenceDialogOpen, setIsOccurrenceDialogOpen] = useState(false);
-  const [editingOccurrence, setEditingOccurrence] = useState<OccurrenceWithResident | null>(null);
   const [isFamilyDialogOpen, setIsFamilyDialogOpen] = useState(false);
   const [editingFamily, setEditingFamily] = useState<FamilyMember | null>(null);
   const [showPortalPassword, setShowPortalPassword] = useState(false);
@@ -1336,16 +1388,6 @@ function ResidentDetailsDialog({
       startTime: "",
       endTime: "",
       notes: "",
-    },
-  });
-  const occurrenceForm = useForm<z.infer<typeof residentOccurrenceSchema>>({
-    resolver: zodResolver(residentOccurrenceSchema),
-    defaultValues: {
-      type: "Saude",
-      description: "",
-      severity: "low",
-      status: "open",
-      resolution: "",
     },
   });
   const familyForm = useForm<z.infer<typeof familySchema>>({
@@ -1721,110 +1763,6 @@ function ResidentDetailsDialog({
     },
   });
 
-  const createOccurrence = useMutation({
-    mutationFn: async (data: z.infer<typeof residentOccurrenceSchema>) => {
-      const payload = {
-        residentId,
-        type: data.type.trim(),
-        description: data.description.trim(),
-        severity: data.severity,
-        status: data.status,
-        resolution: data.resolution?.trim() || null,
-      };
-      const res = await fetch("/api/occurrences", {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      if (!res.ok) {
-        let message = "Erro ao registrar ocorrência.";
-        try {
-          const responseBody = await res.json();
-          if (responseBody?.message) message = responseBody.message;
-        } catch {}
-        throw new Error(message);
-      }
-      return res.json();
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/occurrences"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/occurrences", "resident-details", residentId] });
-      queryClient.invalidateQueries({ queryKey: ["/api/stats"] });
-      setIsOccurrenceDialogOpen(false);
-      setEditingOccurrence(null);
-      occurrenceForm.reset({
-        type: "Saude",
-        description: "",
-        severity: "low",
-        status: "open",
-        resolution: "",
-      });
-      toast({ title: "Ocorrência registrada com sucesso" });
-    },
-    onError: (error: Error) => {
-      toast({ variant: "destructive", title: error.message || "Erro ao registrar ocorrência" });
-    },
-  });
-
-  const updateOccurrence = useMutation({
-    mutationFn: async ({ id, data }: { id: number; data: z.infer<typeof residentOccurrenceSchema> }) => {
-      const payload: Record<string, unknown> = {
-        residentId,
-        type: data.type.trim(),
-        description: data.description.trim(),
-        severity: data.severity,
-        status: data.status,
-        resolution: data.resolution?.trim() || null,
-      };
-      if (data.status === "resolved") {
-        payload.resolvedAt = new Date().toISOString();
-      }
-      const res = await fetch(`/api/occurrences/${id}`, {
-        method: "PUT",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      if (!res.ok) {
-        let message = "Erro ao atualizar ocorrência.";
-        try {
-          const responseBody = await res.json();
-          if (responseBody?.message) message = responseBody.message;
-        } catch {}
-        throw new Error(message);
-      }
-      return res.json();
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/occurrences"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/occurrences", "resident-details", residentId] });
-      queryClient.invalidateQueries({ queryKey: ["/api/stats"] });
-      setIsOccurrenceDialogOpen(false);
-      setEditingOccurrence(null);
-      toast({ title: "Ocorrência atualizada com sucesso" });
-    },
-    onError: (error: Error) => {
-      toast({ variant: "destructive", title: error.message || "Erro ao atualizar ocorrência" });
-    },
-  });
-
-  const deleteOccurrence = useMutation({
-    mutationFn: async (id: number) => {
-      const res = await fetch(`/api/occurrences/${id}`, { method: "DELETE", credentials: "include" });
-      if (!res.ok) throw new Error("Erro ao excluir ocorrência.");
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/occurrences"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/occurrences", "resident-details", residentId] });
-      queryClient.invalidateQueries({ queryKey: ["/api/stats"] });
-      toast({ title: "Ocorrência removida" });
-    },
-    onError: (error: Error) => {
-      toast({ variant: "destructive", title: error.message || "Erro ao excluir ocorrência" });
-    },
-  });
-
   const createFamily = useMutation({
     mutationFn: async (data: z.infer<typeof familySchema>) => {
       if (data.portalAccess && (!data.portalPassword || data.portalPassword.length < 4)) {
@@ -2175,30 +2113,6 @@ function ResidentDetailsDialog({
       notes: shift.notes || "",
     });
     setIsShiftDialogOpen(true);
-  };
-
-  const openCreateOccurrenceDialog = () => {
-    setEditingOccurrence(null);
-    occurrenceForm.reset({
-      type: "Saude",
-      description: "",
-      severity: "low",
-      status: "open",
-      resolution: "",
-    });
-    setIsOccurrenceDialogOpen(true);
-  };
-
-  const openEditOccurrenceDialog = (occurrence: OccurrenceWithResident) => {
-    setEditingOccurrence(occurrence);
-    occurrenceForm.reset({
-      type: occurrence.type || "",
-      description: occurrence.description || "",
-      severity: (occurrence.severity as "low" | "medium" | "high" | "critical") || "low",
-      status: (occurrence.status as "open" | "in_progress" | "resolved") || "open",
-      resolution: occurrence.resolution || "",
-    });
-    setIsOccurrenceDialogOpen(true);
   };
 
   const portalAccessValue = familyForm.watch("portalAccess");
@@ -3182,153 +3096,7 @@ function ResidentDetailsDialog({
                 Sem permissão para visualizar ocorrências.
               </ResidentTabNotice>
             ) : (
-              <>
-                <ResidentSectionHeader
-                  title="Ocorrências"
-                  description="Registros clínicos, intercorrências e pendências acompanhadas pela equipe."
-                  action={
-                    <Button size="sm" variant="destructive" onClick={openCreateOccurrenceDialog}>
-                      <Plus className="h-4 w-4 mr-1" />
-                      Nova Ocorrência
-                    </Button>
-                  }
-                />
-
-                {occurrencesQuery.isLoading ? (
-                  <ResidentTabNotice>
-                    Carregando ocorrências...
-                  </ResidentTabNotice>
-                ) : occurrencesQuery.error ? (
-                  <ResidentTabNotice variant="destructive">
-                    {occurrencesQuery.error instanceof Error
-                      ? occurrencesQuery.error.message
-                      : "Erro ao carregar ocorrências."}
-                  </ResidentTabNotice>
-                ) : (occurrencesQuery.data?.length ?? 0) === 0 ? (
-                  <ResidentTabNotice>
-                    Nenhuma ocorrência registrada para este paciente.
-                  </ResidentTabNotice>
-                ) : (
-                  <>
-                    <div className="space-y-3 md:hidden">
-                      {occurrencesQuery.data?.map((occurrence) => (
-                        <div key={occurrence.id} className="rounded-lg border border-border bg-card p-3 shadow-sm">
-                          <div className="flex items-start justify-between gap-3">
-                            <div className="min-w-0">
-                              <p className="truncate font-semibold text-foreground">{occurrence.type}</p>
-                              <p className="text-sm text-muted-foreground">
-                                {occurrence.createdAt ? format(new Date(occurrence.createdAt), "dd/MM/yyyy HH:mm") : "-"}
-                              </p>
-                            </div>
-                            <div className="flex items-center gap-1">
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                className="h-8 w-8 p-0"
-                                onClick={() => openEditOccurrenceDialog(occurrence)}
-                              >
-                                <Pencil className="h-4 w-4" />
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                className="h-8 w-8 p-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                                disabled={deleteOccurrence.isPending}
-                                onClick={() => {
-                                  confirm({
-                                    title: "Excluir ocorrência",
-                                    description: "Excluir esta ocorrência?",
-                                    confirmText: "Excluir",
-                                    pendingText: "Excluindo...",
-                                    variant: "destructive",
-                                    onConfirm: () => deleteOccurrence.mutateAsync(occurrence.id),
-                                  });
-                                }}
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </Button>
-                            </div>
-                          </div>
-                          <div className="mt-3 flex flex-wrap gap-2">
-                            <Badge variant="outline">
-                              {occurrenceSeverityLabel[occurrence.severity] ?? occurrence.severity}
-                            </Badge>
-                            <Badge variant="secondary">
-                              {occurrenceStatusLabel[occurrence.status] ?? occurrence.status}
-                            </Badge>
-                          </div>
-                          <p className="mt-3 text-sm text-muted-foreground">{occurrence.description}</p>
-                        </div>
-                      ))}
-                    </div>
-                    <div className="hidden overflow-x-auto rounded-xl border border-border bg-card shadow-sm md:block">
-                      <Table className="min-w-[860px]">
-                      <TableHeader className="bg-muted/50">
-                        <TableRow>
-                          <TableHead>Tipo</TableHead>
-                          <TableHead>Gravidade</TableHead>
-                          <TableHead>Status</TableHead>
-                          <TableHead>Data</TableHead>
-                          <TableHead>Descricao</TableHead>
-                          <TableHead className="text-right">Ações</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {occurrencesQuery.data?.map((occurrence) => (
-                          <TableRow key={occurrence.id}>
-                            <TableCell className="font-medium">{occurrence.type}</TableCell>
-                            <TableCell>
-                              {occurrenceSeverityLabel[occurrence.severity] ?? occurrence.severity}
-                            </TableCell>
-                            <TableCell>
-                              {occurrenceStatusLabel[occurrence.status] ?? occurrence.status}
-                            </TableCell>
-                            <TableCell>
-                              {occurrence.createdAt
-                                ? format(new Date(occurrence.createdAt), "dd/MM/yyyy HH:mm")
-                                : "-"}
-                            </TableCell>
-                            <TableCell className="max-w-[260px] truncate">
-                              {occurrence.description}
-                            </TableCell>
-                            <TableCell className="text-right">
-                              <div className="flex items-center justify-end gap-1">
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  className="h-7 w-7 p-0"
-                                  onClick={() => openEditOccurrenceDialog(occurrence)}
-                                >
-                                  <Pencil className="h-3.5 w-3.5" />
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                                  disabled={deleteOccurrence.isPending}
-                                  onClick={() => {
-                                    confirm({
-                                      title: "Excluir ocorrência",
-                                      description: "Excluir esta ocorrência?",
-                                      confirmText: "Excluir",
-                                      pendingText: "Excluindo...",
-                                      variant: "destructive",
-                                      onConfirm: () => deleteOccurrence.mutateAsync(occurrence.id),
-                                    });
-                                  }}
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </Button>
-                              </div>
-                            </TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                      </Table>
-                    </div>
-                  </>
-                )}
-              </>
+              <ResidentOccurrenceSection residentId={residentId} canEdit={canViewOccurrences} />
             )}
           </TabsContent>
 
@@ -3930,133 +3698,6 @@ function ResidentDetailsDialog({
                       {editingShift
                         ? (updateShift.isPending ? "Salvando..." : "Salvar Alteracoes")
                         : (createShift.isPending ? "Criando..." : "Criar Plantao")}
-                    </Button>
-                  </div>
-                </form>
-              </Form>
-            </DialogContent>
-          </Dialog>
-
-          <Dialog
-            open={isOccurrenceDialogOpen}
-            onOpenChange={(isOpen) => {
-              setIsOccurrenceDialogOpen(isOpen);
-              if (!isOpen) {
-                setEditingOccurrence(null);
-              }
-            }}
-          >
-            <DialogContent className="max-w-xl">
-              <DialogHeader>
-                <DialogTitle>{editingOccurrence ? "Editar Ocorrência" : "Nova Ocorrência"}</DialogTitle>
-              </DialogHeader>
-              <Form {...occurrenceForm}>
-                <form
-                  onSubmit={occurrenceForm.handleSubmit((data) => {
-                    if (editingOccurrence) {
-                      updateOccurrence.mutate({ id: editingOccurrence.id, data });
-                    } else {
-                      createOccurrence.mutate(data);
-                    }
-                  })}
-                  className="space-y-4"
-                >
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <FormField
-                      control={occurrenceForm.control}
-                      name="type"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Tipo *</FormLabel>
-                          <FormControl>
-                            <Input {...field} />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                    <FormField
-                      control={occurrenceForm.control}
-                      name="severity"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Gravidade</FormLabel>
-                          <Select onValueChange={field.onChange} value={field.value}>
-                            <FormControl>
-                              <SelectTrigger>
-                                <SelectValue />
-                              </SelectTrigger>
-                            </FormControl>
-                            <SelectContent>
-                              <SelectItem value="low">Leve</SelectItem>
-                              <SelectItem value="medium">Moderada</SelectItem>
-                              <SelectItem value="high">Grave</SelectItem>
-                              <SelectItem value="critical">Critica</SelectItem>
-                            </SelectContent>
-                          </Select>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <FormField
-                      control={occurrenceForm.control}
-                      name="status"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Status</FormLabel>
-                          <Select onValueChange={field.onChange} value={field.value}>
-                            <FormControl>
-                              <SelectTrigger>
-                                <SelectValue />
-                              </SelectTrigger>
-                            </FormControl>
-                            <SelectContent>
-                              <SelectItem value="open">Aberta</SelectItem>
-                              <SelectItem value="in_progress">Em andamento</SelectItem>
-                              <SelectItem value="resolved">Resolvida</SelectItem>
-                            </SelectContent>
-                          </Select>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                    <FormField
-                      control={occurrenceForm.control}
-                      name="resolution"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Resolucao</FormLabel>
-                          <FormControl>
-                            <Input {...field} value={field.value ?? ""} />
-                          </FormControl>
-                        </FormItem>
-                      )}
-                    />
-                  </div>
-
-                  <FormField
-                    control={occurrenceForm.control}
-                    name="description"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Descricao *</FormLabel>
-                        <FormControl>
-                          <Textarea {...field} rows={4} />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  <div className="flex justify-end gap-2">
-                    <Button type="button" variant="outline" onClick={() => setIsOccurrenceDialogOpen(false)}>
-                      Cancelar
-                    </Button>
-                    <Button type="submit" variant="destructive" disabled={createOccurrence.isPending || updateOccurrence.isPending}>
-                      {editingOccurrence ? "Salvar" : "Registrar"}
                     </Button>
                   </div>
                 </form>
@@ -4685,6 +4326,20 @@ function ResidentDialog({ open, onOpenChange, resident }: { open: boolean; onOpe
   const { toast } = useToast();
   const [isProcessingPhoto, setIsProcessingPhoto] = useState(false);
   const [isLookingUpCep, setIsLookingUpCep] = useState(false);
+  const staffOptionsQuery = useQuery<Array<{ id: number; name: string; active?: boolean }>>({
+    queryKey: ["/api/staff", "resident-form"],
+    enabled: open,
+    queryFn: async () => {
+      const res = await fetch("/api/staff", { credentials: "include" });
+      if (res.status === 403) return [];
+      if (!res.ok) throw new Error("Erro ao carregar equipe.");
+      return (await res.json()) as Array<{ id: number; name: string; active?: boolean }>;
+    },
+  });
+  const activeStaffOptions = useMemo(
+    () => (staffOptionsQuery.data ?? []).filter((member) => member.active !== false),
+    [staffOptionsQuery.data],
+  );
 
   const defaultValues: ResidentFormInput = {
     name: "",
@@ -4715,6 +4370,9 @@ function ResidentDialog({ open, onOpenChange, resident }: { open: boolean; onOpe
     neighborhood: "",
     city: "",
     state: "",
+    preferredStaffId1: null,
+    preferredStaffId2: null,
+    preferredStaffId3: null,
     status: "active"
   };
   
@@ -4751,7 +4409,7 @@ function ResidentDialog({ open, onOpenChange, resident }: { open: boolean; onOpe
 
     setIsLookingUpCep(true);
     try {
-      const address = await fetchResidentAddressByCep(currentCep || "");
+      const address = await fetchAddressByCep(currentCep || "");
       form.setValue("cep", address.cep, { shouldDirty: true, shouldValidate: true });
       form.setValue("address", address.address, { shouldDirty: true, shouldValidate: true });
       form.setValue("neighborhood", address.neighborhood, { shouldDirty: true, shouldValidate: true });
@@ -5214,6 +4872,50 @@ function ResidentDialog({ open, onOpenChange, resident }: { open: boolean; onOpe
                 </FormItem>
               )}
             />
+
+            <div className="rounded-xl border border-border p-4 space-y-3">
+              <div>
+                <p className="text-sm font-medium text-foreground">Cuidadores preferenciais (opcional)</p>
+                <p className="text-xs text-muted-foreground">1º, 2º e 3º preferenciais para escalas deste paciente.</p>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                {([
+                  ["preferredStaffId1", "1º cuidador"],
+                  ["preferredStaffId2", "2º cuidador"],
+                  ["preferredStaffId3", "3º cuidador"],
+                ] as const).map(([name, label]) => (
+                  <FormField
+                    key={name}
+                    control={form.control}
+                    name={name}
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{label}</FormLabel>
+                        <Select
+                          value={field.value ? String(field.value) : "none"}
+                          onValueChange={(value) => field.onChange(value === "none" ? null : Number(value))}
+                        >
+                          <FormControl>
+                            <SelectTrigger>
+                              <SelectValue placeholder="Selecionar" />
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent>
+                            <SelectItem value="none">Não vinculado</SelectItem>
+                            {activeStaffOptions.map((member) => (
+                              <SelectItem key={member.id} value={String(member.id)}>
+                                {member.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                ))}
+              </div>
+            </div>
 
             <div className="flex justify-end gap-2 pt-4">
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

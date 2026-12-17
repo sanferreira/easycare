@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useStaff, useCreateStaff, useUpdateStaff } from "@/hooks/use-staff";
 import { useEnvironmentSettings } from "@/hooks/use-environment-settings";
 import { useConfirmDialog } from "@/hooks/use-confirm-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
   TableBody,
@@ -37,7 +39,20 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { Eye, EyeOff, Plus, Trash2, UserCheck } from "lucide-react";
+import {
+  CalendarClock,
+  Download,
+  Eye,
+  EyeOff,
+  FileText,
+  KeyRound,
+  Plus,
+  Search,
+  Trash2,
+  UserCheck,
+  UserRound,
+  Users,
+} from "lucide-react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { staffFormSchema, type StaffFormInput, type StaffMember } from "@shared/schema";
@@ -47,8 +62,12 @@ import {
   normalizeShiftProfileKey,
   type ShiftProfileRule,
 } from "@shared/environment";
+import { fetchAddressByCep, formatCepAddressLine } from "@/lib/cep";
 import { digitsOnly, maskCep, maskCnpj, maskCpf, maskPhoneBR } from "@/lib/masks";
 import { imageFileToDataUrl } from "@/lib/imageUpload";
+import { downloadDataUrlFile, openDataUrlFile } from "@/lib/files";
+import { Label } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
 
 type WeekdayKey =
   | "sunday"
@@ -266,18 +285,29 @@ const validateRule = (rule: WorkScheduleRule, fixedDurationHours: number | null 
       && (slot.start !== slot.end || fixedDurationHours === 24),
     ));
 
-type ViaCepPayload = {
-  cep?: string;
-  logradouro?: string;
-  bairro?: string;
-  localidade?: string;
-  uf?: string;
-  erro?: boolean;
-};
-
-function normalizeEmploymentType(value?: string | null): "clt" | "pj" {
-  return String(value || "").trim().toLowerCase() === "pj" ? "pj" : "clt";
+function normalizeEmploymentType(value?: string | null): "clt" | "pj" | "autonomo" {
+  const normalized = String(value || "").trim().toLowerCase();
+  if (normalized === "pj") return "pj";
+  if (normalized === "autonomo" || normalized === "autônomo") return "autonomo";
+  return "clt";
 }
+
+function requiresCpf(employmentType: "clt" | "pj" | "autonomo") {
+  return employmentType === "clt" || employmentType === "autonomo";
+}
+
+function employmentTypeLabel(value?: string | null) {
+  const type = normalizeEmploymentType(value);
+  if (type === "pj") return "PJ";
+  if (type === "autonomo") return "Autônomo";
+  return "CLT";
+}
+
+const WORKFORCE_STATUS_LABELS: Record<string, string> = {
+  contratado: "Contratado",
+  reserva: "Reserva",
+  demitido: "Desligado",
+};
 
 function normalizeShiftProfile(value?: string | null): string {
   const normalized = normalizeShiftProfileKey(value || "");
@@ -362,16 +392,6 @@ function buildShiftProfileOptions(
   }));
 }
 
-function getStaffDocument(member: StaffMember): string {
-  const employmentType = normalizeEmploymentType(member.employmentType);
-  if (employmentType === "pj") return member.cnpj || "-";
-  return member.cpf || "-";
-}
-
-function formatCurrencyBRL(value: number): string {
-  return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(value);
-}
-
 function getWorkScheduleSummary(raw?: string | null): string {
   const schedule = parseWorkSchedule(raw);
   const weeklyCount = WEEKDAY_ROWS.reduce((acc, day) => {
@@ -388,32 +408,134 @@ function getWorkScheduleSummary(raw?: string | null): string {
   return `${total} faixa(s) de horário - ${blockedCount} exceção(ões)`;
 }
 
-async function fetchAddressByCep(cep: string): Promise<{ cep: string; address: string }> {
-  const normalizedCep = digitsOnly(cep);
-  if (normalizedCep.length !== 8) {
-    throw new Error("Informe um CEP válido com 8 dígitos.");
-  }
-
-  const response = await fetch(`https://viacep.com.br/ws/${normalizedCep}/json/`);
-  if (!response.ok) throw new Error("Não foi possível consultar o ViaCEP.");
-
-  const data: ViaCepPayload = await response.json();
-  if (data.erro) throw new Error("CEP não encontrado.");
-
-  const cityAndUf = [data.localidade, data.uf].filter(Boolean).join("/");
-  const addressParts = [data.logradouro, data.bairro, cityAndUf].filter(Boolean);
-
-  return {
-    cep: maskCep(data.cep || normalizedCep),
-    address: addressParts.join(" - "),
-  };
+function getStaffRoleLabel(
+  role: string | null | undefined,
+  options: Array<{ value: string; label: string }>,
+): string {
+  const normalized = normalizeStaffRoleValue(role);
+  return options.find((option) => option.value === normalized)?.label
+    ?? (role?.trim() || "—");
 }
 
+function getWorkforceStatus(member: StaffMember): string {
+  return String((member as { workforceStatus?: string | null }).workforceStatus || "contratado");
+}
+
+function StaffKpiCard({
+  title,
+  value,
+  sub,
+  icon: Icon,
+  color,
+}: {
+  title: string;
+  value: number | string;
+  sub: string;
+  icon: React.ComponentType<{ className?: string; style?: React.CSSProperties }>;
+  color: string;
+}) {
+  return (
+    <div className="relative overflow-hidden rounded-2xl border border-border/60 bg-card/80 px-4 py-4 backdrop-blur-sm">
+      <div
+        className="pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full opacity-[0.07]"
+        style={{ background: color }}
+      />
+      <div className="flex items-center gap-2.5">
+        <div
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl"
+          style={{ background: `${color}16` }}
+        >
+          <Icon className="h-4 w-4" style={{ color }} />
+        </div>
+        <p className="min-w-0 truncate text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
+          {title}
+        </p>
+      </div>
+      <p
+        className="mt-3 text-2xl font-semibold leading-none tracking-tight text-foreground"
+        style={{ fontFamily: "var(--font-display)" }}
+      >
+        {value}
+      </p>
+      <p className="mt-1.5 truncate text-xs text-muted-foreground">{sub}</p>
+    </div>
+  );
+}
+
+function StaffAvatar({ member, size = "md" }: { member: StaffMember; size?: "sm" | "md" }) {
+  const dim = size === "sm" ? "h-9 w-9 text-sm" : "h-11 w-11 text-base";
+  if (member.photoUrl) {
+    return (
+      <img
+        src={member.photoUrl}
+        alt={member.name}
+        className={cn(dim, "rounded-full object-cover border border-border shrink-0")}
+      />
+    );
+  }
+  return (
+    <div
+      className={cn(
+        dim,
+        "rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold shrink-0",
+      )}
+    >
+      {member.name.charAt(0).toUpperCase()}
+    </div>
+  );
+}
+
+function StaffStatusBadge({ active }: { active: boolean }) {
+  return (
+    <Badge
+      variant="outline"
+      className={cn(
+        "font-medium",
+        active
+          ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+          : "border-border bg-muted text-muted-foreground",
+      )}
+    >
+      {active ? "Ativo" : "Inativo"}
+    </Badge>
+  );
+}
+
+function StaffEmptyState({
+  title,
+  text,
+  actionLabel,
+  onAction,
+}: {
+  title: string;
+  text: string;
+  actionLabel: string;
+  onAction: () => void;
+}) {
+  return (
+    <div className="flex min-h-[220px] flex-col items-center justify-center rounded-xl border border-dashed border-border bg-muted/20 px-4 py-8 text-center">
+      <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
+        <Users className="h-5 w-5" />
+      </div>
+      <p className="mt-3 text-sm font-semibold text-foreground">{title}</p>
+      <p className="mt-1 max-w-sm text-xs leading-5 text-muted-foreground">{text}</p>
+      <Button className="mt-4 gap-2" onClick={onAction}>
+        <Plus className="h-4 w-4" />
+        {actionLabel}
+      </Button>
+    </div>
+  );
+}
+
+type StaffListFilter = "all" | "active" | "inactive" | "reserva" | "demitido" | "portal";
+
 export default function Staff() {
-  const { data: staff, isLoading } = useStaff();
+  const { data: staff, isLoading, isError, refetch } = useStaff();
   const { data: environmentSettings } = useEnvironmentSettings();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingStaff, setEditingStaff] = useState<StaffMember | null>(null);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<StaffListFilter>("all");
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { confirm, confirmDialog } = useConfirmDialog();
@@ -430,6 +552,93 @@ export default function Staff() {
     configuredShiftProfiles.rules,
   );
 
+  const staffList = staff ?? [];
+
+  const kpis = useMemo(() => {
+    const active = staffList.filter((member) => member.active).length;
+    const reserva = staffList.filter((member) => getWorkforceStatus(member) === "reserva").length;
+    const portal = staffList.filter((member) => member.portalAccess).length;
+    return {
+      total: staffList.length,
+      active,
+      reserva,
+      portal,
+    };
+  }, [staffList]);
+
+  const filterOptions = useMemo(() => {
+    const countBy = (predicate: (member: StaffMember) => boolean) =>
+      staffList.filter(predicate).length;
+
+    return [
+      { value: "all" as const, label: "Todos", count: staffList.length },
+      { value: "active" as const, label: "Ativos", count: countBy((member) => member.active !== false) },
+      { value: "inactive" as const, label: "Inativos", count: countBy((member) => member.active === false) },
+      {
+        value: "reserva" as const,
+        label: "Reserva",
+        count: countBy((member) => getWorkforceStatus(member) === "reserva"),
+      },
+      {
+        value: "demitido" as const,
+        label: "Desligados",
+        count: countBy((member) => getWorkforceStatus(member) === "demitido"),
+      },
+      {
+        value: "portal" as const,
+        label: "Portal",
+        count: countBy((member) => !!member.portalAccess),
+      },
+    ];
+  }, [staffList]);
+
+  const filteredStaff = useMemo(() => {
+    const normalizedSearch = search.trim().toLowerCase();
+
+    return staffList.filter((member) => {
+      const roleLabel = getStaffRoleLabel(member.role, staffRoleOptions);
+      const workforceStatus = getWorkforceStatus(member);
+      const formation = String((member as { formation?: string | null }).formation || "");
+      const matchesSearch =
+        normalizedSearch.length === 0 ||
+        [
+          member.name,
+          roleLabel,
+          member.role,
+          member.phone,
+          member.cpf,
+          member.cnpj,
+          formation,
+          employmentTypeLabel(member.employmentType),
+          WORKFORCE_STATUS_LABELS[workforceStatus],
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase()
+          .includes(normalizedSearch);
+
+      const matchesFilter =
+        statusFilter === "all" ||
+        (statusFilter === "active" && member.active) ||
+        (statusFilter === "inactive" && !member.active) ||
+        (statusFilter === "reserva" && workforceStatus === "reserva") ||
+        (statusFilter === "demitido" && workforceStatus === "demitido") ||
+        (statusFilter === "portal" && !!member.portalAccess);
+
+      return matchesSearch && matchesFilter;
+    });
+  }, [staffList, search, statusFilter, staffRoleOptions]);
+
+  const openCreate = () => {
+    setEditingStaff(null);
+    setIsDialogOpen(true);
+  };
+
+  const openEdit = (member: StaffMember) => {
+    setEditingStaff(member);
+    setIsDialogOpen(true);
+  };
+
   const deleteMutation = useMutation({
     mutationFn: async (id: number) => {
       const res = await fetch(`/api/staff/${id}`, { method: "DELETE", credentials: "include" });
@@ -437,162 +646,315 @@ export default function Staff() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/staff"] });
-      toast({ title: "Colaborador excluido" });
+      toast({ title: "Colaborador excluído" });
     },
     onError: () => toast({ variant: "destructive", title: "Erro ao excluir colaborador" }),
   });
 
+  const askDelete = (member: StaffMember) => {
+    confirm({
+      title: "Excluir colaborador",
+      description: `Excluir "${member.name}" da equipe? Esta ação não pode ser desfeita.`,
+      confirmText: "Excluir",
+      pendingText: "Excluindo...",
+      variant: "destructive",
+      onConfirm: () => deleteMutation.mutateAsync(member.id),
+    });
+  };
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h1 className="text-3xl font-bold font-display text-foreground">Equipe</h1>
-          <p className="text-muted-foreground mt-1">Colaboradores da instituicao.</p>
+    <div className="space-y-6 pb-8">
+      <div className="relative overflow-hidden rounded-3xl border border-border/50 bg-gradient-to-br from-card via-card to-muted/30 px-5 py-5 sm:px-6 sm:py-6">
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,hsl(var(--primary)/0.08),transparent_55%)]" />
+        <div className="relative flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div className="space-y-1.5">
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-border/60 bg-background/70 px-2.5 py-1 text-[11px] font-medium text-muted-foreground backdrop-blur">
+              <Users className="h-3 w-3" />
+              Gestão de pessoas
+            </div>
+            <h1
+              className="text-3xl font-semibold tracking-tight text-foreground"
+              style={{ fontFamily: "var(--font-display)" }}
+            >
+              Equipe
+            </h1>
+            <p className="max-w-xl text-sm text-muted-foreground">
+              Colaboradores da instituição, com jornada, vínculo e acesso ao portal.
+            </p>
+          </div>
+          <Button onClick={openCreate} className="w-full shadow-lg shadow-primary/20 sm:w-auto">
+            <Plus className="mr-2 h-4 w-4" /> Novo colaborador
+          </Button>
         </div>
-        <Button
-          onClick={() => {
-            setEditingStaff(null);
-            setIsDialogOpen(true);
-          }}
-          className="shadow-lg shadow-primary/20"
-        >
-          <Plus className="mr-2 h-4 w-4" /> Novo Colaborador
-        </Button>
       </div>
 
-      <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden">
-        <Table>
-          <TableHeader className="bg-muted/50">
-            <TableRow>
-              <TableHead>Nome</TableHead>
-              <TableHead>Cargo</TableHead>
-              <TableHead>Regime</TableHead>
-              <TableHead>Documento</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead className="text-right">Ações</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {isLoading ? (
-              <TableRow>
-                <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
-                  Carregando...
-                </TableCell>
-              </TableRow>
-            ) : staff?.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
-                  Nenhum colaborador cadastrado.
-                </TableCell>
-              </TableRow>
-            ) : (
-              staff?.map((member) => {
-                const employmentType = normalizeEmploymentType(member.employmentType);
-                return (
-                  <TableRow key={member.id} className="hover:bg-muted/50 transition-colors">
-                    <TableCell>
-                      <div className="flex items-center gap-3">
-                        {member.photoUrl ? (
-                          <img
-                            src={member.photoUrl}
-                            alt={member.name}
-                            className="h-10 w-10 rounded-full object-cover border border-border"
-                          />
-                        ) : (
-                          <div className="h-10 w-10 rounded-full bg-accent/10 text-accent flex items-center justify-center font-bold">
-                            {member.name.charAt(0)}
-                          </div>
-                        )}
-                        <div>
-                          <div className="font-medium">{member.name}</div>
-                          {member.portalAccess && (
-                            <div className="text-[11px] text-primary font-medium">
-                              Acesso ao portal ativo
-                            </div>
-                          )}
-                          {member.phone && (
-                            <div className="text-xs text-muted-foreground">{maskPhoneBR(member.phone)}</div>
-                          )}
-                          <div className="text-[11px] text-muted-foreground">
-                            {getWorkScheduleSummary(member.workSchedule)}
-                          </div>
-                          <div className="text-[11px] text-muted-foreground">
-                            Plantao: {formatCurrencyBRL(Number(member.shiftValue ?? 0))}
-                          </div>
-                          {Number(member.bonusValue ?? 0) > 0 && (
-                            <div className="text-[11px] text-muted-foreground">
-                              Bonificacao: {formatCurrencyBRL(Number(member.bonusValue ?? 0))}
-                            </div>
-                          )}
-                          {(member.bankName || member.bankAgency || member.bankAccount || member.pixKey) && (
-                            <div className="text-[11px] text-muted-foreground">
-                              Banco: {[
-                                member.bankName,
-                                member.bankAgency ? `Ag ${member.bankAgency}` : null,
-                                member.bankAccount ? `CC ${member.bankAccount}` : null,
-                                member.pixKey ? "Pix cadastrado" : null,
-                              ].filter(Boolean).join(" | ")}
-                            </div>
-                          )}
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <StaffKpiCard
+          title="Total"
+          value={kpis.total}
+          sub="Colaboradores cadastrados"
+          icon={Users}
+          color="#1F6FEB"
+        />
+        <StaffKpiCard
+          title="Ativos"
+          value={kpis.active}
+          sub="Disponíveis para escala"
+          icon={UserCheck}
+          color="#22C55E"
+        />
+        <StaffKpiCard
+          title="Reserva"
+          value={kpis.reserva}
+          sub="Banco de reforço"
+          icon={UserRound}
+          color="#F59E0B"
+        />
+        <StaffKpiCard
+          title="Portal"
+          value={kpis.portal}
+          sub="Com acesso liberado"
+          icon={KeyRound}
+          color="#22D3EE"
+        />
+      </div>
+
+      <div className="space-y-3 rounded-2xl border border-border/60 bg-card p-3 shadow-sm sm:p-4">
+        <div className="flex items-center gap-2">
+          <Search className="h-4 w-4 text-muted-foreground sm:h-5 sm:w-5" />
+          <Input
+            placeholder="Buscar por nome, cargo, telefone, documento ou formação..."
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            className="border-0 bg-transparent px-0 text-sm focus-visible:ring-0 sm:text-base"
+          />
+        </div>
+        <div className="flex gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
+          {filterOptions.map((option) => (
+            <Button
+              key={option.value}
+              type="button"
+              variant={statusFilter === option.value ? "default" : "outline"}
+              size="sm"
+              className="h-8 shrink-0 gap-2 rounded-lg px-3"
+              onClick={() => setStatusFilter(option.value)}
+            >
+              <span>{option.label}</span>
+              <span className="rounded-md bg-background/25 px-1.5 text-xs">{option.count}</span>
+            </Button>
+          ))}
+        </div>
+      </div>
+
+      {isError ? (
+        <div className="flex min-h-[180px] flex-col items-center justify-center rounded-xl border border-dashed border-destructive/30 bg-destructive/5 px-4 py-8 text-center">
+          <p className="text-sm font-semibold text-foreground">Não foi possível carregar a equipe</p>
+          <p className="mt-1 text-xs text-muted-foreground">Verifique a conexão e tente novamente.</p>
+          <Button variant="outline" size="sm" className="mt-4" onClick={() => refetch()}>
+            Tentar de novo
+          </Button>
+        </div>
+      ) : isLoading ? (
+        <>
+          <div className="space-y-3 md:hidden">
+            {Array.from({ length: 3 }).map((_, index) => (
+              <div key={index} className="rounded-xl border border-border bg-card p-4">
+                <div className="flex items-start gap-3">
+                  <Skeleton className="h-11 w-11 rounded-full" />
+                  <div className="flex-1 space-y-2">
+                    <Skeleton className="h-4 w-2/3" />
+                    <Skeleton className="h-3 w-1/2" />
+                    <Skeleton className="h-3 w-3/4" />
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="hidden overflow-hidden rounded-xl border border-border bg-card md:block">
+            <div className="space-y-3 p-4">
+              {Array.from({ length: 5 }).map((_, index) => (
+                <Skeleton key={index} className="h-12 w-full" />
+              ))}
+            </div>
+          </div>
+        </>
+      ) : staffList.length === 0 ? (
+        <StaffEmptyState
+          title="Nenhum colaborador cadastrado"
+          text="Cadastre a equipe para organizar escalas, plantões e acesso ao portal."
+          actionLabel="Cadastrar colaborador"
+          onAction={openCreate}
+        />
+      ) : filteredStaff.length === 0 ? (
+        <div className="flex min-h-[180px] flex-col items-center justify-center rounded-xl border border-dashed border-border bg-muted/20 px-4 py-8 text-center">
+          <p className="text-sm font-semibold text-foreground">Nenhum resultado</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Ajuste a busca ou os filtros para encontrar o colaborador.
+          </p>
+          <Button
+            variant="outline"
+            size="sm"
+            className="mt-4"
+            onClick={() => {
+              setSearch("");
+              setStatusFilter("all");
+            }}
+          >
+            Limpar filtros
+          </Button>
+        </div>
+      ) : (
+        <>
+          <div className="space-y-3 md:hidden">
+            {filteredStaff.map((member) => {
+              const employmentType = normalizeEmploymentType(member.employmentType);
+              const workforceStatus = getWorkforceStatus(member);
+              return (
+                <div
+                  key={member.id}
+                  className="rounded-xl border border-border bg-card p-3 shadow-sm"
+                >
+                  <div className="flex items-start gap-3">
+                    <StaffAvatar member={member} />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-foreground">{member.name}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {getStaffRoleLabel(member.role, staffRoleOptions)}
+                          </p>
                         </div>
+                        <StaffStatusBadge active={!!member.active} />
                       </div>
-                    </TableCell>
-                    <TableCell>{member.role}</TableCell>
-                    <TableCell>{employmentType.toUpperCase()}</TableCell>
-                    <TableCell className="text-xs">{getStaffDocument(member)}</TableCell>
-                    <TableCell>
-                      <span
-                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border
-                        ${
-                          member.active
-                            ? "bg-green-50 text-green-700 border-green-200"
-                            : "bg-neutral-100 text-neutral-600 border-neutral-200"
-                        }`}
-                      >
-                        {member.active ? "Ativo" : "Inativo"}
-                      </span>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <div className="flex items-center justify-end gap-1">
+                      <div className="mt-3 flex flex-wrap gap-1.5">
+                        <Badge variant="secondary" className="font-normal">
+                          {WORKFORCE_STATUS_LABELS[workforceStatus] ?? "Contratado"}
+                        </Badge>
+                        <Badge variant="outline" className="font-normal">
+                          {employmentTypeLabel(employmentType)}
+                        </Badge>
+                        {member.portalAccess ? (
+                          <Badge className="bg-cyan-100 text-cyan-900 hover:bg-cyan-100">Portal</Badge>
+                        ) : null}
+                      </div>
+                      <div className="mt-3 space-y-1.5 text-xs text-muted-foreground">
+                        <div className="flex items-center gap-1.5">
+                          <CalendarClock className="h-3.5 w-3.5 shrink-0" />
+                          <span>{getWorkScheduleSummary(member.workSchedule)}</span>
+                        </div>
+                        {member.phone ? <p>{maskPhoneBR(member.phone)}</p> : null}
+                      </div>
+                      <div className="mt-3 flex items-center gap-2">
                         <Button
-                          variant="ghost"
                           size="sm"
-                          onClick={() => {
-                            setEditingStaff(member);
-                            setIsDialogOpen(true);
-                          }}
+                          variant="outline"
+                          className="flex-1"
+                          onClick={() => openEdit(member)}
                           data-testid={`button-edit-staff-${member.id}`}
                         >
                           Editar
                         </Button>
                         <Button
-                          variant="ghost"
                           size="sm"
-                          className="text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                          variant="ghost"
+                          className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                          aria-label={`Excluir ${member.name}`}
                           disabled={deleteMutation.isPending}
-                          onClick={() => {
-                            confirm({
-                              title: "Excluir colaborador",
-                              description: `Excluir "${member.name}" da equipe? Esta ação não pode ser desfeita.`,
-                              confirmText: "Excluir",
-                              pendingText: "Excluindo...",
-                              variant: "destructive",
-                              onConfirm: () => deleteMutation.mutateAsync(member.id),
-                            });
-                          }}
+                          onClick={() => askDelete(member)}
                           data-testid={`button-delete-staff-${member.id}`}
                         >
                           <Trash2 className="h-4 w-4" />
                         </Button>
                       </div>
-                    </TableCell>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="hidden overflow-hidden rounded-xl border border-border bg-card shadow-sm md:block">
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader className="bg-muted/50">
+                  <TableRow>
+                    <TableHead>Colaborador</TableHead>
+                    <TableHead>Cargo e jornada</TableHead>
+                    <TableHead>Vínculo</TableHead>
+                    <TableHead>Situação</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="text-right">Ações</TableHead>
                   </TableRow>
-                );
-              })
-            )}
-          </TableBody>
-        </Table>
-      </div>
+                </TableHeader>
+                <TableBody>
+                  {filteredStaff.map((member) => {
+                    const employmentType = normalizeEmploymentType(member.employmentType);
+                    const workforceStatus = getWorkforceStatus(member);
+                    return (
+                      <TableRow key={member.id} className="hover:bg-muted/40 transition-colors">
+                        <TableCell>
+                          <div className="flex items-center gap-3">
+                            <StaffAvatar member={member} size="sm" />
+                            <div className="min-w-0">
+                              <div className="font-medium text-foreground">{member.name}</div>
+                              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                                {member.phone ? <span>{maskPhoneBR(member.phone)}</span> : null}
+                                {member.portalAccess ? (
+                                  <span className="font-medium text-primary">Portal ativo</span>
+                                ) : null}
+                              </div>
+                            </div>
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <div className="font-medium">
+                            {getStaffRoleLabel(member.role, staffRoleOptions)}
+                          </div>
+                          <div className="mt-0.5 text-xs text-muted-foreground">
+                            {getWorkScheduleSummary(member.workSchedule)}
+                          </div>
+                        </TableCell>
+                        <TableCell>{employmentTypeLabel(employmentType)}</TableCell>
+                        <TableCell>
+                          <Badge variant="secondary" className="font-normal">
+                            {WORKFORCE_STATUS_LABELS[workforceStatus] ?? "Contratado"}
+                          </Badge>
+                        </TableCell>
+                        <TableCell>
+                          <StaffStatusBadge active={!!member.active} />
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <div className="flex items-center justify-end gap-1">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => openEdit(member)}
+                              data-testid={`button-edit-staff-${member.id}`}
+                            >
+                              Editar
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                              aria-label={`Excluir ${member.name}`}
+                              disabled={deleteMutation.isPending}
+                              onClick={() => askDelete(member)}
+                              data-testid={`button-delete-staff-${member.id}`}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+          </div>
+        </>
+      )}
 
       <StaffDialog
         open={isDialogOpen}
@@ -633,7 +995,121 @@ function StaffDialog({
   const [portalPassword, setPortalPassword] = useState("");
   const [showPortalPassword, setShowPortalPassword] = useState(false);
   const [workSchedule, setWorkSchedule] = useState<WorkScheduleConfig>(createEmptyWorkSchedule());
+  const [documentTitle, setDocumentTitle] = useState("Contrato");
+  const [isUploadingDocument, setIsUploadingDocument] = useState(false);
   const initializedFormKeyRef = useRef<string | null>(null);
+  const queryClient = useQueryClient();
+
+  type StaffDocumentItem = {
+    id: number;
+    title: string;
+    category?: string | null;
+    fileName: string;
+    fileType?: string | null;
+    fileSize?: number | null;
+    fileData: string;
+    createdAt?: string | null;
+  };
+
+  const staffDocumentsQuery = useQuery<StaffDocumentItem[]>({
+    queryKey: ["/api/staff", staff?.id, "documents"],
+    enabled: open && !!staff?.id,
+    queryFn: async () => {
+      const res = await fetch(`/api/staff/${staff!.id}/documents`, { credentials: "include" });
+      if (!res.ok) throw new Error("Erro ao carregar documentos.");
+      return res.json();
+    },
+  });
+
+  const uploadStaffDocument = useMutation({
+    mutationFn: async (payload: {
+      title: string;
+      fileName: string;
+      fileType?: string | null;
+      fileSize?: number | null;
+      fileData: string;
+    }) => {
+      const res = await fetch(`/api/staff/${staff!.id}/documents`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: payload.title,
+          category: "contrato",
+          fileName: payload.fileName,
+          fileType: payload.fileType ?? null,
+          fileSize: payload.fileSize ?? null,
+          fileData: payload.fileData,
+        }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        throw new Error(data?.message || "Erro ao enviar documento.");
+      }
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/staff", staff?.id, "documents"] });
+      toast({ title: "Documento anexado" });
+      setDocumentTitle("Contrato");
+    },
+    onError: (error: Error) => toast({ variant: "destructive", title: error.message }),
+  });
+
+  const deleteStaffDocument = useMutation({
+    mutationFn: async (id: number) => {
+      const res = await fetch(`/api/staff-documents/${id}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+      if (!res.ok && res.status !== 204) {
+        const data = await res.json().catch(() => null);
+        throw new Error(data?.message || "Erro ao excluir documento.");
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/staff", staff?.id, "documents"] });
+      toast({ title: "Documento removido" });
+    },
+    onError: (error: Error) => toast({ variant: "destructive", title: error.message }),
+  });
+
+  async function handleStaffDocumentFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || !staff?.id) return;
+    if (file.size > 15 * 1024 * 1024) {
+      toast({ variant: "destructive", title: "Arquivo maior que 15MB." });
+      return;
+    }
+    setIsUploadingDocument(true);
+    try {
+      const fileData = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const result = typeof reader.result === "string" ? reader.result : "";
+          if (!result.startsWith("data:")) reject(new Error("Arquivo inválido."));
+          else resolve(result);
+        };
+        reader.onerror = () => reject(new Error("Não foi possível ler o arquivo."));
+        reader.readAsDataURL(file);
+      });
+      await uploadStaffDocument.mutateAsync({
+        title: documentTitle.trim() || "Contrato",
+        fileName: file.name,
+        fileType: file.type || null,
+        fileSize: file.size,
+        fileData,
+      });
+    } catch (error) {
+      toast({
+        variant: "destructive",
+        title: error instanceof Error ? error.message : "Erro ao anexar documento.",
+      });
+    } finally {
+      setIsUploadingDocument(false);
+    }
+  }
   const normalizedScheduleConfigurableProfiles = useMemo(
     () => new Set(scheduleConfigurableProfiles.map((profile) => normalizeShiftProfile(profile))),
     [scheduleConfigurableProfiles],
@@ -668,6 +1144,9 @@ function StaffDialog({
     photoUrl: "",
     workSchedule: "",
     portalPassword: "",
+    workforceStatus: "contratado",
+    formation: "",
+    uniformSize: "",
   };
 
   const form = useForm<StaffDialogFormInput>({
@@ -824,7 +1303,7 @@ function StaffDialog({
     try {
       const address = await fetchAddressByCep(currentCep || "");
       form.setValue("cep", address.cep, { shouldDirty: true, shouldValidate: true });
-      form.setValue("address", address.address, { shouldDirty: true, shouldValidate: true });
+      form.setValue("address", formatCepAddressLine(address), { shouldDirty: true, shouldValidate: true });
       toast({ title: "Endereço preenchido pelo CEP." });
     } catch (error) {
       toast({
@@ -893,8 +1372,13 @@ function StaffDialog({
     const cnpjDigits = digitsOnly(data.cnpj || "");
     const cepDigits = digitsOnly(data.cep || "");
 
-    if (selectedEmploymentType === "clt" && cpfDigits.length !== 11) {
-      form.setError("cpf", { type: "manual", message: "CPF inválido para colaborador CLT." });
+    if (requiresCpf(selectedEmploymentType) && cpfDigits.length !== 11) {
+      form.setError("cpf", {
+        type: "manual",
+        message: selectedEmploymentType === "autonomo"
+          ? "CPF inválido para colaborador autônomo."
+          : "CPF inválido para colaborador CLT.",
+      });
       return;
     }
     if (selectedEmploymentType === "pj" && cnpjDigits.length !== 14) {
@@ -969,7 +1453,10 @@ function StaffDialog({
       role: selectedRoleKey,
       shift: selectedProfile,
       employmentType: selectedEmploymentType,
-      cpf: selectedEmploymentType === "clt" ? (data.cpf?.trim() || null) : null,
+      workforceStatus: data.workforceStatus || "contratado",
+      formation: data.formation?.trim() || null,
+      uniformSize: data.uniformSize?.trim() || null,
+      cpf: requiresCpf(selectedEmploymentType) ? (data.cpf?.trim() || null) : null,
       cnpj: selectedEmploymentType === "pj" ? (data.cnpj?.trim() || null) : null,
       shiftValue: Math.round((shiftValueNumber + Number.EPSILON) * 100) / 100,
       bonusValue: Math.round((bonusValueNumber + Number.EPSILON) * 100) / 100,
@@ -1009,23 +1496,29 @@ function StaffDialog({
     }
   }
 
+  const isSaving = createMutation.isPending || updateMutation.isPending || isProcessingPhoto;
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>{staff ? "Editar Colaborador" : "Novo Colaborador"}</DialogTitle>
+      <DialogContent className="flex max-h-[92vh] max-w-4xl flex-col gap-0 overflow-hidden p-0">
+        <DialogHeader className="shrink-0 border-b border-border px-6 py-4">
+          <DialogTitle>{staff ? "Editar colaborador" : "Novo colaborador"}</DialogTitle>
+          <p className="text-sm text-muted-foreground">
+            Organize dados pessoais, jornada, vínculo e acesso ao portal em seções.
+          </p>
         </DialogHeader>
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+          <form onSubmit={form.handleSubmit(onSubmit)} className="flex min-h-0 flex-1 flex-col">
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
             <Accordion
               type="multiple"
               defaultValue={["basic"]}
-              className="rounded-xl border border-border bg-card overflow-hidden"
+              className="overflow-hidden rounded-xl border border-border bg-card"
             >
               <AccordionItem value="basic" className="border-b border-border">
                 <AccordionTrigger className="px-4 py-3 hover:no-underline">
                   <div className="text-left">
-                    <p className="text-sm font-semibold text-foreground">Dados basicos do colaborador</p>
+                    <p className="text-sm font-semibold text-foreground">Dados básicos do colaborador</p>
                     <p className="text-xs text-muted-foreground">
                       Foto, contato, endereço e perfil de jornada.
                     </p>
@@ -1501,6 +1994,57 @@ function StaffDialog({
                       </div>
                     </div>
 
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                      <FormField
+                        control={form.control}
+                        name="workforceStatus"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Situação</FormLabel>
+                            <Select onValueChange={field.onChange} value={field.value || "contratado"}>
+                              <FormControl>
+                                <SelectTrigger>
+                                  <SelectValue />
+                                </SelectTrigger>
+                              </FormControl>
+                              <SelectContent>
+                                <SelectItem value="contratado">Contratado (ativo)</SelectItem>
+                                <SelectItem value="reserva">Reserva</SelectItem>
+                                <SelectItem value="demitido">Desligado</SelectItem>
+                              </SelectContent>
+                            </Select>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                      <FormField
+                        control={form.control}
+                        name="formation"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Formação</FormLabel>
+                            <FormControl>
+                              <Input {...field} value={field.value ?? ""} placeholder="Ex.: Técnico de enfermagem" />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                      <FormField
+                        control={form.control}
+                        name="uniformSize"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Tamanho do fardamento</FormLabel>
+                            <FormControl>
+                              <Input {...field} value={field.value ?? ""} placeholder="P / M / G / GG" />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    </div>
+
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                       <FormField
                         control={form.control}
@@ -1517,6 +2061,7 @@ function StaffDialog({
                               <SelectContent>
                                 <SelectItem value="clt">CLT</SelectItem>
                                 <SelectItem value="pj">PJ</SelectItem>
+                                <SelectItem value="autonomo">Autônomo</SelectItem>
                               </SelectContent>
                             </Select>
                             <FormMessage />
@@ -1529,7 +2074,7 @@ function StaffDialog({
                         name="cpf"
                         render={({ field }) => (
                           <FormItem>
-                            <FormLabel>CPF {employmentType === "clt" ? "*" : ""}</FormLabel>
+                            <FormLabel>CPF {requiresCpf(employmentType) ? "*" : ""}</FormLabel>
                             <FormControl>
                               <Input
                                 {...field}
@@ -1537,12 +2082,14 @@ function StaffDialog({
                                 value={field.value ?? ""}
                                 onChange={(e) => field.onChange(maskCpf(e.target.value))}
                                 placeholder="000.000.000-00"
-                                disabled={employmentType !== "clt"}
-                                className={employmentType !== "clt" ? "bg-muted/60" : ""}
+                                disabled={!requiresCpf(employmentType)}
+                                className={!requiresCpf(employmentType) ? "bg-muted/60" : ""}
                               />
                             </FormControl>
-                            {employmentType !== "clt" ? (
-                              <p className="text-xs text-muted-foreground">Disponivel quando o regime for CLT.</p>
+                            {!requiresCpf(employmentType) ? (
+                              <p className="text-xs text-muted-foreground">Disponível quando o regime for CLT ou Autônomo.</p>
+                            ) : employmentType === "autonomo" ? (
+                              <p className="text-xs text-muted-foreground">Autônomo exige apenas CPF.</p>
                             ) : null}
                             <FormMessage />
                           </FormItem>
@@ -1719,6 +2266,102 @@ function StaffDialog({
                 </AccordionContent>
               </AccordionItem>
 
+              {staff?.id ? (
+                <AccordionItem value="documents" className="border-b border-border">
+                  <AccordionTrigger className="px-4 py-3 hover:no-underline">
+                    <div className="text-left">
+                      <p className="text-sm font-semibold text-foreground">Documentos / contrato</p>
+                      <p className="text-xs text-muted-foreground">
+                        Anexe contrato e demais documentos do colaborador (PDF ou imagem).
+                      </p>
+                    </div>
+                  </AccordionTrigger>
+                  <AccordionContent className="px-4 pb-4">
+                    <div className="rounded-xl border border-border bg-card p-4 space-y-4">
+                      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+                        <div className="space-y-1.5">
+                          <Label className="text-xs text-muted-foreground">Título</Label>
+                          <Input
+                            value={documentTitle}
+                            onChange={(event) => setDocumentTitle(event.target.value)}
+                            placeholder="Contrato"
+                          />
+                        </div>
+                        <div>
+                          <Label className="mb-1.5 block text-xs text-muted-foreground">Arquivo</Label>
+                          <Input
+                            type="file"
+                            accept=".pdf,image/*"
+                            disabled={isUploadingDocument || uploadStaffDocument.isPending}
+                            onChange={handleStaffDocumentFileChange}
+                          />
+                        </div>
+                      </div>
+                      {staffDocumentsQuery.isLoading ? (
+                        <p className="text-sm text-muted-foreground">Carregando documentos...</p>
+                      ) : (staffDocumentsQuery.data?.length ?? 0) === 0 ? (
+                        <p className="text-sm text-muted-foreground">Nenhum documento anexado ainda.</p>
+                      ) : (
+                        <div className="space-y-2">
+                          {staffDocumentsQuery.data?.map((document) => (
+                            <div
+                              key={document.id}
+                              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border px-3 py-2"
+                            >
+                              <div className="min-w-0">
+                                <p className="truncate text-sm font-medium text-foreground">{document.title}</p>
+                                <p className="truncate text-xs text-muted-foreground">{document.fileName}</p>
+                              </div>
+                              <div className="flex gap-1">
+                                <Button
+                                  type="button"
+                                  size="icon"
+                                  variant="ghost"
+                                  className="h-8 w-8"
+                                  title="Abrir"
+                                  onClick={() => {
+                                    if (!openDataUrlFile(document.fileData)) {
+                                      toast({ variant: "destructive", title: "Não foi possível abrir o arquivo." });
+                                    }
+                                  }}
+                                >
+                                  <FileText className="h-4 w-4" />
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="icon"
+                                  variant="ghost"
+                                  className="h-8 w-8"
+                                  title="Baixar"
+                                  onClick={() => {
+                                    if (!downloadDataUrlFile(document.fileData, document.fileName || "documento")) {
+                                      toast({ variant: "destructive", title: "Não foi possível baixar o arquivo." });
+                                    }
+                                  }}
+                                >
+                                  <Download className="h-4 w-4" />
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="icon"
+                                  variant="ghost"
+                                  className="h-8 w-8 text-destructive"
+                                  title="Excluir"
+                                  disabled={deleteStaffDocument.isPending}
+                                  onClick={() => deleteStaffDocument.mutate(document.id)}
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </Button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </AccordionContent>
+                </AccordionItem>
+              ) : null}
+
               <AccordionItem value="portal" className="border-b-0">
                 <AccordionTrigger className="px-4 py-3 hover:no-underline">
                   <div className="text-left">
@@ -1787,6 +2430,7 @@ function StaffDialog({
                             />
                             <button
                               type="button"
+                              aria-label={showPortalPassword ? "Ocultar senha" : "Mostrar senha"}
                               onClick={() => setShowPortalPassword((current) => !current)}
                               className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                             >
@@ -1809,12 +2453,19 @@ function StaffDialog({
                 </AccordionContent>
               </AccordionItem>
             </Accordion>
-            <div className="flex justify-end gap-2 pt-4">
-              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+            </div>
+            <div className="flex shrink-0 justify-end gap-2 border-t border-border bg-background/95 px-6 py-4 backdrop-blur">
+              <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isSaving}>
                 Cancelar
               </Button>
-              <Button type="submit" disabled={createMutation.isPending || updateMutation.isPending || isProcessingPhoto}>
-                {staff ? "Salvar" : "Adicionar"}
+              <Button type="submit" disabled={isSaving}>
+                {isProcessingPhoto
+                  ? "Processando foto..."
+                  : isSaving
+                    ? "Salvando..."
+                    : staff
+                      ? "Salvar"
+                      : "Adicionar"}
               </Button>
             </div>
           </form>

@@ -7439,7 +7439,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       clearTimeout(timeout);
     }
   };
-  const fetchJsonWithTimeout = async <T>(url: string, init?: RequestInit, timeoutMs = 7000): Promise<T | null> => {
+  const fetchJsonWithTimeout = async <T>(url: string, init?: RequestInit, timeoutMs = 3500): Promise<T | null> => {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
     try {
@@ -7544,24 +7544,39 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         source: data.source,
       };
     };
-    const awesomeApi = normalizeAwesomeApiResult(await fetchJsonWithTimeout<AwesomeApiCepResult>(
-      `https://cep.awesomeapi.com.br/json/${normalizedCep}`,
-    ));
-    if (hasCoordinates(awesomeApi)) return awesomeApi;
-    const brasilApi = normalizeBrasilApiResult(await fetchJsonWithTimeout<BrasilApiCepV2Result>(
-      `https://brasilapi.com.br/api/cep/v2/${normalizedCep}`,
-    ));
-    if (hasCoordinates(brasilApi)) return brasilApi;
-    if (awesomeApi) return awesomeApi;
-    if (brasilApi) return brasilApi;
-    const viaCep = normalizeCepResult(await fetchJsonWithTimeout<CepLookupResult>(
-      `https://viacep.com.br/ws/${normalizedCep}/json/`,
-    ));
-    if (viaCep) return viaCep;
-    return normalizeCepResult(await fetchJsonWithTimeout<CepLookupResult>(
-      `https://opencep.com/v1/${normalizedCep}.json`,
-    ));
+
+    // Consulta em paralelo (antes era sequencial e podia levar vários timeouts seguidos).
+    const [awesomeApi, brasilApi, viaCep, openCep] = await Promise.all([
+      fetchJsonWithTimeout<AwesomeApiCepResult>(`https://cep.awesomeapi.com.br/json/${normalizedCep}`)
+        .then(normalizeAwesomeApiResult),
+      fetchJsonWithTimeout<BrasilApiCepV2Result>(`https://brasilapi.com.br/api/cep/v2/${normalizedCep}`)
+        .then(normalizeBrasilApiResult),
+      fetchJsonWithTimeout<CepLookupResult>(`https://viacep.com.br/ws/${normalizedCep}/json/`)
+        .then(normalizeCepResult),
+      fetchJsonWithTimeout<CepLookupResult>(`https://opencep.com/v1/${normalizedCep}.json`)
+        .then(normalizeCepResult),
+    ]);
+
+    const withCoordinates = [awesomeApi, brasilApi].find((item) => hasCoordinates(item));
+    if (withCoordinates) return withCoordinates;
+    return awesomeApi || brasilApi || viaCep || openCep || null;
   };
+
+  app.get("/api/cep/:cep", requireAuth, async (req, res, next) => {
+    try {
+      const result = await lookupCepAddress(String(req.params.cep || ""));
+      if (!result) return res.status(404).json({ message: "CEP não encontrado." });
+      res.json({
+        cep: result.cep ?? String(req.params.cep || "").replace(/\D/g, ""),
+        address: result.logradouro || "",
+        neighborhood: result.bairro || "",
+        city: result.localidade || "",
+        state: result.uf || "",
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
   const formatTimeClockCepAddress = (cepAddress: NonNullable<Awaited<ReturnType<typeof lookupCepAddress>>>, number?: string | null) => {
     const trimmedNumber = number?.trim();
     const street = cepAddress.logradouro?.trim();
@@ -7634,6 +7649,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   const geocodeTimeClockAddress = async (
     input: z.infer<typeof timeClockAddressInputSchema>,
     preloadedCepAddress?: Awaited<ReturnType<typeof lookupCepAddress>>,
+    options?: { preferCepCoordinates?: boolean },
   ) => {
     const cepAddress = preloadedCepAddress ?? (input.cep ? await lookupCepAddress(input.cep) : null);
     const number = input.number?.trim();
@@ -7656,6 +7672,24 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       cepAddress?.uf,
       "Brasil",
     ].filter((part) => typeof part === "string" && part.trim().length > 0).join(", ");
+
+    const cepLatitude = cepAddress?.latitude ?? null;
+    const cepLongitude = cepAddress?.longitude ?? null;
+    const cepCoordinateHit =
+      Number.isFinite(cepLatitude) && Number.isFinite(cepLongitude)
+        ? {
+          latitude: Number(cepLatitude),
+          longitude: Number(cepLongitude),
+          name: cepStreet || typedAddress || fullAddress || null,
+          address: fullAddress || null,
+          displayName: fullAddress || null,
+        }
+        : null;
+
+    // Auto-busca de CEP: usa coords da API de CEP na hora (Nominatim deixa o botão "Localizar").
+    if (options?.preferCepCoordinates && cepCoordinateHit) {
+      return cepCoordinateHit;
+    }
 
     // Prefer Nominatim (mesmo caminho do botão "Localizar pelo endereço").
     // Coordenadas de API de CEP costumam ser aproximadas/centroide e divergem do endereço.
@@ -7696,19 +7730,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       if (freeFormHit) return freeFormHit;
     }
 
-    const cepLatitude = cepAddress?.latitude ?? null;
-    const cepLongitude = cepAddress?.longitude ?? null;
-    if (Number.isFinite(cepLatitude) && Number.isFinite(cepLongitude)) {
-      return {
-        latitude: Number(cepLatitude),
-        longitude: Number(cepLongitude),
-        name: cepStreet || typedAddress || fullAddress || null,
-        address: fullAddress || null,
-        displayName: fullAddress || null,
-      };
-    }
-
-    return null;
+    return cepCoordinateHit;
   };
 
   app.get("/api/time-clock/lookup-cep", requireAuth, requireRole("admin"), async (req, res, next) => {
@@ -7728,6 +7750,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
           address,
         },
         result,
+        { preferCepCoordinates: true },
       );
       res.json({
         cep: result.cep ?? cep.replace(/\D/g, ""),

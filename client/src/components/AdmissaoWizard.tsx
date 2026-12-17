@@ -21,6 +21,7 @@ import {
   UserPlus, Phone, Calendar, Bed, Heart, DollarSign, CreditCard,
   MapPin,
 } from "lucide-react";
+import { fetchAddressByCep } from "@/lib/cep";
 import { digitsOnly, maskCep, maskCpf, maskPhoneBR } from "@/lib/masks";
 import { toDateInputValue } from "@/lib/date";
 import { imageFileToDataUrl } from "@/lib/imageUpload";
@@ -90,42 +91,6 @@ const step3Schema = z.object({
 type Step1Data = z.infer<typeof step1Schema>;
 type Step2Data = z.infer<typeof step2Schema>;
 type Step3Data = z.infer<typeof step3Schema>;
-
-type ViaCepPayload = {
-  cep?: string;
-  logradouro?: string;
-  bairro?: string;
-  localidade?: string;
-  uf?: string;
-  erro?: boolean;
-};
-
-async function fetchAddressByCep(cep: string): Promise<{
-  cep: string;
-  address: string;
-  neighborhood: string;
-  city: string;
-  state: string;
-}> {
-  const normalizedCep = digitsOnly(cep);
-  if (normalizedCep.length !== 8) {
-    throw new Error("Informe um CEP válido com 8 dígitos.");
-  }
-
-  const response = await fetch(`https://viacep.com.br/ws/${normalizedCep}/json/`);
-  if (!response.ok) throw new Error("Não foi possível consultar o ViaCEP.");
-
-  const data: ViaCepPayload = await response.json();
-  if (data.erro) throw new Error("CEP não encontrado.");
-
-  return {
-    cep: maskCep(data.cep || normalizedCep),
-    address: data.logradouro || "",
-    neighborhood: data.bairro || "",
-    city: data.localidade || "",
-    state: data.uf || "",
-  };
-}
 
 // ─── Step indicator ─────────────────────────────────────────────────────────
 

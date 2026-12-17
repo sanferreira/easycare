@@ -36,6 +36,7 @@ import {
   ExternalLink, Eye, EyeOff, Gift, History, Mail, MessageCircle, Pencil, Plus, Power, RefreshCw, Search,
   ShieldCheck, Sparkles, StickyNote, Trash2, UnlockKeyhole, UserPlus, Users,
 } from "lucide-react";
+import { fetchAddressByCep, formatCepAddressLine } from "@/lib/cep";
 import { digitsOnly, maskCep, maskCnpj, maskPhoneBR } from "@/lib/masks";
 import { cn } from "@/lib/utils";
 
@@ -78,15 +79,6 @@ interface OrgUser {
   username: string;
   role: string;
 }
-
-type ViaCepPayload = {
-  cep?: string;
-  logradouro?: string;
-  bairro?: string;
-  localidade?: string;
-  uf?: string;
-  erro?: boolean;
-};
 
 function extractCepFromAddress(address?: string): string {
   if (!address) return "";
@@ -365,27 +357,6 @@ function getRoleOptionsForOrganization(org: Organization) {
     value: role,
     label: ROLE_LABELS[role] ?? staffLabelMap.get(role) ?? toRoleLabel(role),
   }));
-}
-
-async function fetchAddressByCep(cep: string): Promise<{ cep: string; address: string }> {
-  const normalizedCep = digitsOnly(cep);
-  if (normalizedCep.length !== 8) {
-    throw new Error("Informe um CEP válido com 8 dígitos.");
-  }
-
-  const response = await fetch(`https://viacep.com.br/ws/${normalizedCep}/json/`);
-  if (!response.ok) throw new Error("Não foi possível consultar o ViaCEP.");
-
-  const data: ViaCepPayload = await response.json();
-  if (data.erro) throw new Error("CEP não encontrado.");
-
-  const cityAndUf = [data.localidade, data.uf].filter(Boolean).join("/");
-  const addressParts = [data.logradouro, data.bairro, cityAndUf].filter(Boolean);
-
-  return {
-    cep: maskCep(data.cep || normalizedCep),
-    address: addressParts.join(" - "),
-  };
 }
 
 function OrgCard({ org, onboarding }: { org: Organization; onboarding?: OrganizationOnboardingSummary }) {
@@ -682,10 +653,11 @@ function OrgCard({ org, onboarding }: { org: Organization; onboarding?: Organiza
     try {
       setIsLookingUpEditCep(true);
       const result = await fetchAddressByCep(editOrgForm.cep);
+      const formatted = formatCepAddressLine(result);
       setEditOrgForm((prev) => ({
         ...prev,
         cep: result.cep,
-        address: result.address || prev.address,
+        address: formatted || prev.address,
       }));
       toast({ title: "Endereço preenchido pelo CEP" });
     } catch (err) {
@@ -1560,10 +1532,11 @@ export default function Admin() {
     try {
       setIsLookingUpOrgCep(true);
       const result = await fetchAddressByCep(orgForm.cep);
+      const formatted = formatCepAddressLine(result);
       setOrgForm((prev) => ({
         ...prev,
         cep: result.cep,
-        address: result.address || prev.address,
+        address: formatted || prev.address,
       }));
       toast({ title: "Endereço preenchido pelo CEP" });
     } catch (err) {
