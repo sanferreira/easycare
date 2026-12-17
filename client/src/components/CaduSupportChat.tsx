@@ -93,6 +93,12 @@ function formatConversationDayLabel(value: string): string {
   return date.toLocaleDateString("pt-BR");
 }
 
+function formatMessageTime(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+}
+
 const QUICK_PROMPTS = [
   "Como faço login?",
   "Como funciona o trial de 7 dias?",
@@ -336,6 +342,7 @@ export function CaduSupportChat() {
             const showDaySeparator =
               Boolean(currentDay) && (!previous || dayKey(previous.createdAt) !== currentDay);
             const dayLabel = showDaySeparator ? formatConversationDayLabel(message.createdAt) : "";
+            const messageTime = formatMessageTime(message.createdAt);
 
             return (
               <div key={message.id} className="space-y-3">
@@ -349,13 +356,23 @@ export function CaduSupportChat() {
                 <div className={cn("flex", mine ? "justify-end" : "justify-start")}>
                   <div
                     className={cn(
-                      "max-w-[85%] rounded-2xl px-3 py-2 text-[13px] leading-relaxed shadow-sm",
+                      "max-w-[85%] rounded-2xl px-3 pt-2 pb-1.5 text-[13px] leading-relaxed shadow-sm",
                       mine
                         ? "rounded-br-md bg-[#1F6FEB] text-white"
                         : "rounded-bl-md border border-[#E2E8F0] bg-white text-[#0F172A]",
                     )}
                   >
-                    {renderContent(message.content)}
+                    <div className="break-words">{renderContent(message.content)}</div>
+                    {messageTime ? (
+                      <div
+                        className={cn(
+                          "mt-1 flex justify-end text-[10px] leading-none tabular-nums",
+                          mine ? "text-white/70" : "text-slate-400",
+                        )}
+                      >
+                        <time dateTime={message.createdAt}>{messageTime}</time>
+                      </div>
+                    ) : null}
                   </div>
                 </div>
               </div>
