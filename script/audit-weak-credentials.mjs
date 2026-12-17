@@ -1,11 +1,12 @@
 /**
- * Auditoria read-only de credenciais fracas / contas seed em produção.
+ * Auditoria read-only de credenciais fracas / contas seed.
  *
  * Uso:
  *   node --env-file=.env script/audit-weak-credentials.mjs
  *
- * Não altera dados. Lista usuários e familiares com senha conhecida fraca
- * e contas com usernames típicos de seed.
+ * Estratégia rápida: só testa senhas fracas em contas com username "suspeitos"
+ * (seed/hints) + todos os familiares com portal; usuários comuns só entram na
+ * contagem total (sem brute de PBKDF2 em massa).
  */
 import { createHash, pbkdf2Sync, timingSafeEqual } from "node:crypto";
 import pg from "pg";
@@ -38,6 +39,8 @@ function verifyPassword(password, storedValue) {
   if (!storedValue) return false;
 
   if (!String(storedValue).startsWith(`${HASH_PREFIX}$`)) {
+    // legado texto puro
+    if (storedValue === password) return true;
     const left = createHash("sha256").update(`legacy:${storedValue}`).digest();
     const right = createHash("sha256").update(`legacy:${password}`).digest();
     return timingSafeEqual(left, right);
@@ -55,7 +58,7 @@ function verifyPassword(password, storedValue) {
   return timingSafeEqual(expected, derived);
 }
 
-async function matchesAnyWeak(hash) {
+function matchesAnyWeak(hash) {
   for (const candidate of WEAK_PASSWORDS) {
     if (verifyPassword(candidate, hash)) return candidate;
   }
@@ -64,7 +67,11 @@ async function matchesAnyWeak(hash) {
 
 function looksLikeSeedUsername(username) {
   const value = String(username || "").trim().toLowerCase();
-  return SEED_USERNAME_HINTS.some((hint) => value === hint || value.includes(hint));
+  if (!value) return false;
+  if (SEED_USERNAME_HINTS.some((hint) => value === hint || value.includes(hint))) return true;
+  // admins genéricos e contas típicas de demo
+  if (value === "admin" || value === "administrador" || value.startsWith("admin.")) return true;
+  return false;
 }
 
 if (!process.env.DATABASE_URL) {
@@ -89,29 +96,30 @@ const family = await pool.query(`
   ORDER BY f.id
 `);
 
-const weakUsers = [];
 const seedHintUsers = [];
+const weakUsers = [];
 for (const row of users.rows) {
-  if (looksLikeSeedUsername(row.username)) {
+  const suspect = looksLikeSeedUsername(row.username) || row.role === "superadmin";
+  if (suspect) {
     seedHintUsers.push(row);
-  }
-  const weak = await matchesAnyWeak(row.password);
-  if (weak) {
-    weakUsers.push({
-      id: row.id,
-      username: row.username,
-      role: row.role,
-      active: row.active,
-      organizationId: row.organization_id,
-      orgName: row.org_name,
-      matchedPassword: weak,
-    });
+    const weak = matchesAnyWeak(row.password);
+    if (weak) {
+      weakUsers.push({
+        id: row.id,
+        username: row.username,
+        role: row.role,
+        active: row.active,
+        organizationId: row.organization_id,
+        orgName: row.org_name,
+        matchedPassword: weak,
+      });
+    }
   }
 }
 
 const weakFamily = [];
 for (const row of family.rows) {
-  const weak = await matchesAnyWeak(row.portal_password);
+  const weak = matchesAnyWeak(row.portal_password);
   if (weak) {
     weakFamily.push({
       id: row.id,
@@ -136,7 +144,8 @@ console.log(JSON.stringify({
   nodeEnv: process.env.NODE_ENV || null,
   meta: seedFlag.rows[0],
   summary: {
-    usersChecked: users.rows.length,
+    usersTotal: users.rows.length,
+    usersPasswordChecked: seedHintUsers.length,
     familyChecked: family.rows.length,
     weakUsers: weakUsers.length,
     weakFamily: weakFamily.length,
