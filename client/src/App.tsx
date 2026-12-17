@@ -33,11 +33,17 @@ import Financeiro from "@/pages/Financeiro";
 import Crm from "@/pages/Crm";
 import EnvironmentSettings from "@/pages/EnvironmentSettings";
 import Farmacia from "@/pages/Farmacia";
+import PlanosServico from "@/pages/PlanosServico";
+import Processos from "@/pages/Processos";
+import Agenda from "@/pages/Agenda";
 import Notificacoes from "@/pages/Notificacoes";
+import Profile from "@/pages/Profile";
 import FamilyPortalInvite from "@/pages/FamilyPortalInvite";
 import FamilyPortalLogin from "@/pages/FamilyPortalLogin";
 import FamilyPortalHome from "@/pages/FamilyPortalHome";
 import NotFound from "@/pages/not-found";
+import { CaduSupportChat } from "@/components/CaduSupportChat";
+import { CookieConsentBanner } from "@/components/CookieConsentBanner";
 
 function AccessDenied() {
   return (
@@ -154,6 +160,15 @@ function Router() {
       <Route path="/financeiro">
         <PrivateRoute component={Financeiro} route="/financeiro" />
       </Route>
+      <Route path="/planos">
+        <PrivateRoute component={PlanosServico} route="/planos" />
+      </Route>
+      <Route path="/processos">
+        <PrivateRoute component={Processos} route="/processos" />
+      </Route>
+      <Route path="/agenda">
+        <PrivateRoute component={Agenda} route="/agenda" />
+      </Route>
       <Route path="/crm">
         <PrivateRoute component={Crm} route="/crm" allowSuperAdmin />
       </Route>
@@ -162,6 +177,9 @@ function Router() {
       </Route>
       <Route path="/notificações">
         <PrivateRoute component={Notificacoes} />
+      </Route>
+      <Route path="/perfil">
+        <PrivateRoute component={Profile} allowSuperAdmin />
       </Route>
       <Route path="/admin/orgs/:id">
         <PrivateRoute component={AdminAccount} superAdminOnly />
@@ -186,6 +204,8 @@ function App() {
       <TooltipProvider>
         <Toaster />
         <Router />
+        <CookieConsentBanner />
+        <CaduSupportChat />
       </TooltipProvider>
     </QueryClientProvider>
   );
