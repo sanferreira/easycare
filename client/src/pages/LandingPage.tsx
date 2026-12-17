@@ -537,169 +537,45 @@ const productTourScreens = [
     label: "Dashboard",
     title: "Rotina do dia sob controle",
     caption: "Pacientes, pendências e plantões na mesma visão.",
+    image: "/landing/demo-dashboard.png",
+    path: "app",
   },
   {
-    id: "medicacao",
-    label: "Medicação",
-    title: "Dose certa, no horário certo",
-    caption: "Agenda de medicação com status e responsável.",
+    id: "farmacia",
+    label: "Farmácia",
+    title: "Estoque e medicação no mesmo fluxo",
+    caption: "Catálogo, caixas e baixa automática nas doses.",
+    image: "/landing/demo-farmacia.png",
+    path: "farmacia",
   },
   {
-    id: "ponto",
-    label: "Ponto",
-    title: "Equipe com batida auditável",
-    caption: "Entrada, saída e ajustes sem planilha.",
+    id: "escalas",
+    label: "Escalas",
+    title: "Plantões da equipe no calendário",
+    caption: "Manhã, noite e avulsos sem planilha solta.",
+    image: "/landing/demo-escalas.png",
+    path: "escalas",
   },
   {
     id: "financeiro",
     label: "Financeiro",
     title: "Resultado previsto sem Excel",
     caption: "Contratos, mensalidades e margem da operação.",
+    image: "/landing/demo-financeiro.png",
+    path: "financeiro",
   },
 ] as const;
 
 type ProductTourScreenId = (typeof productTourScreens)[number]["id"];
 
 const productTourSteps: Array<{ screen: ProductTourScreenId; x: number; y: number }> = [
-  { screen: "dashboard", x: 34, y: 42 },
-  { screen: "dashboard", x: 72, y: 58 },
-  { screen: "medicacao", x: 48, y: 46 },
-  { screen: "medicacao", x: 78, y: 62 },
-  { screen: "ponto", x: 40, y: 52 },
-  { screen: "financeiro", x: 68, y: 48 },
+  { screen: "dashboard", x: 58, y: 38 },
+  { screen: "dashboard", x: 72, y: 56 },
+  { screen: "farmacia", x: 48, y: 48 },
+  { screen: "escalas", x: 62, y: 52 },
+  { screen: "financeiro", x: 55, y: 42 },
+  { screen: "financeiro", x: 70, y: 60 },
 ];
-
-function ProductScreenContent({ screen }: { screen: ProductTourScreenId }) {
-  if (screen === "medicacao") {
-    return (
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <p className="text-sm font-extrabold text-[#05203C]">Medicações de hoje</p>
-          <span className="rounded-md bg-emerald-50 px-2 py-1 text-[11px] font-bold text-emerald-700">8/12 ok</span>
-        </div>
-        {[
-          ["08:00", "Losartana 50mg", "D. Helena", "Aplicada"],
-          ["10:00", "Insulina NPH", "Sr. Paulo", "Pendente"],
-          ["12:00", "Omeprazol 20mg", "D. Clara", "Pendente"],
-        ].map(([time, med, patient, status]) => (
-          <div key={`${time}-${med}`} className="flex items-center gap-3 rounded-md border border-[#E4EEF7] bg-white px-3 py-2.5">
-            <span className="w-12 text-xs font-extrabold text-[#0B5CAB]">{time}</span>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-bold text-[#05203C]">{med}</p>
-              <p className="truncate text-xs text-[#65758B]">{patient}</p>
-            </div>
-            <span className={`rounded-md px-2 py-1 text-[10px] font-bold ${status === "Aplicada" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>
-              {status}
-            </span>
-          </div>
-        ))}
-      </div>
-    );
-  }
-
-  if (screen === "ponto") {
-    return (
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <p className="text-sm font-extrabold text-[#05203C]">Ponto eletrônico</p>
-          <span className="text-xs font-semibold text-[#65758B]">Turno manhã</span>
-        </div>
-        <div className="grid grid-cols-3 gap-2">
-          {[
-            ["12", "Presentes"],
-            ["2", "Atrasos"],
-            ["1", "Falta"],
-          ].map(([value, label]) => (
-            <div key={label} className="rounded-md bg-[#F3F9FF] px-3 py-3 text-center">
-              <p className="text-xl font-extrabold text-[#05203C]">{value}</p>
-              <p className="mt-1 text-[11px] font-semibold text-[#65758B]">{label}</p>
-            </div>
-          ))}
-        </div>
-        {[
-          ["Ana Ribeiro", "Enfermagem", "07:58"],
-          ["Marcos Lima", "Cuidador", "08:12"],
-          ["Juliana Costa", "Técnica", "07:51"],
-        ].map(([name, role, time]) => (
-          <div key={name} className="flex items-center justify-between rounded-md border border-[#E4EEF7] bg-white px-3 py-2.5">
-            <div>
-              <p className="text-sm font-bold text-[#05203C]">{name}</p>
-              <p className="text-xs text-[#65758B]">{role}</p>
-            </div>
-            <span className="text-sm font-extrabold text-[#0B5CAB]">{time}</span>
-          </div>
-        ))}
-      </div>
-    );
-  }
-
-  if (screen === "financeiro") {
-    return (
-      <div className="space-y-3">
-        <div className="rounded-md bg-[#05203C] px-4 py-4 text-white">
-          <p className="text-xs font-semibold text-white/65">Resultado previsto do mês</p>
-          <p className="mt-1 text-3xl font-extrabold tracking-normal">R$ 48.250</p>
-          <p className="mt-2 text-xs font-semibold text-emerald-300">+12% vs mês anterior</p>
-        </div>
-        {[
-          ["Mensalidades", "R$ 62.400", "Recebido"],
-          ["Folha / plantões", "R$ 18.900", "Previsto"],
-          ["Insumos", "R$ 4.250", "Previsto"],
-        ].map(([label, value, tag]) => (
-          <div key={label} className="flex items-center justify-between rounded-md border border-[#E4EEF7] bg-white px-3 py-2.5">
-            <div>
-              <p className="text-sm font-bold text-[#05203C]">{label}</p>
-              <p className="text-xs text-[#65758B]">{tag}</p>
-            </div>
-            <span className="text-sm font-extrabold text-[#05203C]">{value}</span>
-          </div>
-        ))}
-      </div>
-    );
-  }
-
-  return (
-    <div className="space-y-3">
-      <div className="grid grid-cols-3 gap-2">
-        {[
-          ["42", "pacientes"],
-          ["7", "pendências"],
-          ["12", "plantões"],
-        ].map(([value, label]) => (
-          <div key={label} className="rounded-md bg-[#F3F9FF] px-3 py-3">
-            <p className="text-xl font-extrabold text-[#05203C]">{value}</p>
-            <p className="mt-1 text-[11px] font-semibold text-[#65758B]">{label}</p>
-          </div>
-        ))}
-      </div>
-      <div className="rounded-md border border-[#E4EEF7] bg-white p-3">
-        <p className="text-xs font-bold uppercase tracking-wide text-[#0B5CAB]">Próximas ações</p>
-        <div className="mt-3 space-y-2">
-          {[
-            "Revisar medicação das 10h",
-            "Confirmar escala do fim de semana",
-            "Fechar mensalidades em atraso",
-          ].map((item) => (
-            <div key={item} className="flex items-center gap-2 text-sm font-semibold text-[#30465F]">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#0B5CAB]" />
-              {item}
-            </div>
-          ))}
-        </div>
-      </div>
-      <div className="grid grid-cols-2 gap-2">
-        <div className="rounded-md border border-[#E4EEF7] bg-white p-3">
-          <p className="text-xs font-semibold text-[#65758B]">Ocupação</p>
-          <p className="mt-1 text-lg font-extrabold text-[#05203C]">86%</p>
-        </div>
-        <div className="rounded-md border border-[#E4EEF7] bg-white p-3">
-          <p className="text-xs font-semibold text-[#65758B]">Famílias ativas</p>
-          <p className="mt-1 text-lg font-extrabold text-[#05203C]">29</p>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 function ProductTourDemo() {
   const frameRef = useRef<HTMLDivElement>(null);
@@ -793,35 +669,20 @@ function ProductTourDemo() {
             <span className="h-2.5 w-2.5 rounded-full bg-[#FEBC2E]" />
             <span className="h-2.5 w-2.5 rounded-full bg-[#28C840]" />
           </div>
-          <div className="product-tour-url">app.easycaregestao.com.br/{activeScreen.id}</div>
+          <div className="product-tour-url">easycaregestao.com.br/{activeScreen.path}</div>
         </div>
 
-        <div className="product-tour-body">
-          <aside className="product-tour-sidebar">
-            <p className="text-[11px] font-extrabold uppercase tracking-wide text-[#86D7FF]">EasyCare</p>
-            <div className="mt-4 space-y-1.5">
-              {productTourScreens.map((screen) => (
-                <button
-                  key={screen.id}
-                  type="button"
-                  onClick={() => setActiveId(screen.id)}
-                  className={`block w-full rounded-md px-2.5 py-2 text-left text-xs font-bold transition ${
-                    screen.id === activeId ? "bg-white/15 text-white" : "text-white/60 hover:bg-white/10 hover:text-white"
-                  }`}
-                >
-                  {screen.label}
-                </button>
-              ))}
-            </div>
-          </aside>
-
-          <div className="product-tour-main">
-            <div className="mb-4">
-              <p className="text-xs font-bold uppercase tracking-wide text-[#0B5CAB]">{activeScreen.label}</p>
-              <h3 className="mt-1 text-xl font-extrabold tracking-normal text-[#05203C]">{activeScreen.title}</h3>
-              <p className="mt-1 text-sm text-[#65758B]">{activeScreen.caption}</p>
-            </div>
-            <ProductScreenContent screen={activeId} />
+        <div className="product-tour-shot">
+          <img
+            src={activeScreen.image}
+            alt={`Tela real do EasyCare: ${activeScreen.label}`}
+            className="product-tour-image"
+            loading="lazy"
+          />
+          <div className="product-tour-caption">
+            <p className="text-xs font-bold uppercase tracking-wide text-[#86D7FF]">{activeScreen.label}</p>
+            <p className="mt-1 text-sm font-extrabold text-white">{activeScreen.title}</p>
+            <p className="mt-1 text-xs text-white/70">{activeScreen.caption}</p>
           </div>
         </div>
 
@@ -1330,7 +1191,7 @@ export default function LandingPage() {
             <SectionHeading
               eyebrow="Plataforma"
               title="Veja o EasyCare por dentro."
-              text="Passe o mouse na tela e acompanhe o fluxo da operação: dashboard, medicação, ponto e financeiro."
+              text="Passe o mouse na tela e acompanhe o fluxo real: dashboard, farmácia, escalas e financeiro."
               centered
             />
             <div className="mx-auto mt-10 max-w-5xl">
