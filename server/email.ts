@@ -173,7 +173,7 @@ export async function sendSignupWelcomeEmail(input: SignupWelcomeEmailInput) {
   const trialEnds = formatDatePtBr(input.trialEndsAt);
   const isPromo = Boolean(input.promoOffer);
   const paymentHint = isPromo
-    ? `Ative agora com ${input.promoOffer!.firstMonthPriceLabel} no 1º mês${input.promoOffer!.regularPriceLabel ? ` (depois ${input.promoOffer!.regularPriceLabel}/mês)` : ""}. Pagamento só no cartão. Cancele quando quiser.`
+    ? `Ative agora com ${input.promoOffer!.firstMonthPriceLabel} no 1º mês${input.promoOffer!.regularPriceLabel ? ` (depois ${input.promoOffer!.regularPriceLabel}/mês)` : ""}. Cancele quando quiser.`
     : input.paymentMethod === "manual_boleto"
       ? "No fim do teste, nossa equipe envia o boleto manual para manter o acesso."
       : "No fim do teste, ative a assinatura na Stripe. Lá você pode pagar com cartão ou boleto. Sem cobrança durante o período gratuito.";

@@ -398,8 +398,8 @@ const planFeatures = [
 function buildPaymentSteps(promoActive: boolean) {
   if (promoActive) {
     return [
-      "Cadastre a instituição no site (sem trial enquanto a promo estiver ativa).",
-      "Ative no cartão com R$1 no 1º mês para liberar o acesso.",
+      "Cadastre a instituição no site.",
+      "Ative com R$1 no 1º mês para liberar o acesso.",
       "A partir do 2º mês cobra o valor cheio. Cancele quando quiser · sem fidelidade.",
     ];
   }
@@ -423,7 +423,7 @@ function buildFaqs(promoActive: boolean, promoLabel: string) {
     {
       question: promoActive ? "A promoção de R$1 cobra no começo?" : "O teste grátis cobra algo no começo?",
       answer: promoActive
-        ? `Sim, só ${promoLabel} no 1º mês no cartão — isso libera o acesso. Sem trial de 7 dias enquanto a promoção tiver vagas. Depois do 1º mês, cobra o valor cheio do plano.`
+        ? `Sim — ${promoLabel} no 1º mês libera o acesso. Depois do 1º mês, cobra o valor cheio do plano. Sem fidelidade.`
         : "Não. Você cadastra a instituição, escolhe se prefere pagar com cartão ou boleto depois, e já entra com 7 dias grátis. A cobrança só acontece após o período de teste.",
     },
     {
@@ -459,7 +459,7 @@ function TrialCtaPanel({
   const steps = promoActive
     ? [
         ["1", "Cadastre a instituição no site."],
-        ["2", "Ative no cartão com R$1 no 1º mês."],
+        ["2", "Ative com R$1 no 1º mês."],
         ["3", "Acesso liberado — cancele quando quiser."],
       ]
     : [
@@ -915,7 +915,6 @@ export default function LandingPage() {
   const promoHeadline = regularMonthlyLabel
     ? `Ano novo, cuidado organizado: traga sua operação pro EasyCare por apenas ${promoLabel} no primeiro mês · depois ${regularMonthlyLabel}/mês`
     : `Ano novo, cuidado organizado: traga sua operação pro EasyCare por apenas ${promoLabel} no primeiro mês`;
-  const promoSlots = `Restam ${promoQuery.data?.remaining ?? 0} de ${promoQuery.data?.limit ?? 50} vagas`;
 
   return (
     <div className="min-h-screen bg-white text-[#05203C]">
@@ -926,10 +925,9 @@ export default function LandingPage() {
               <div key={loop} className="promo-marquee-group" aria-hidden={loop === 1}>
                 {[
                   { icon: true, text: promoHeadline },
-                  { icon: false, text: promoSlots },
                   { icon: false, text: "Cancele quando quiser · sem fidelidade" },
-                  { icon: false, text: "Pagamento só no cartão no 1º mês" },
                   { icon: false, text: "Menos planilha. Mais rotina no EasyCare." },
+                  { icon: false, text: "Comece 2026 com a operação organizada" },
                 ].map((item) => (
                   <span key={`${loop}-${item.text}`} className="promo-marquee-item">
                     {item.icon ? <Gift className="h-4 w-4 shrink-0 text-emerald-700" /> : <span className="promo-marquee-dot" />}
@@ -1014,7 +1012,7 @@ export default function LandingPage() {
               </div>
               <div className="mt-7 grid max-w-full gap-3 text-sm font-semibold text-[#53657A] sm:flex sm:flex-wrap">
                 {(promoActive
-                  ? ["Só cartão no 1º mês", "Cancele quando quiser", "Mesmos recursos em todos os planos"]
+                  ? [`1º mês por ${promoLabel}`, "Cancele quando quiser", "Mesmos recursos em todos os planos"]
                   : ["Sem instalação", "Acesso por perfil", "Pagamento integrado"]
                 ).map((item) => (
                   <span key={item} className="inline-flex items-center gap-2">
@@ -1217,7 +1215,7 @@ export default function LandingPage() {
                   </Button>
                   {card.featured && promoActive ? (
                     <p className="mt-3 text-center text-xs font-semibold text-[#53657A]">
-                      Restam {promoQuery.data?.remaining ?? 0} de {promoQuery.data?.limit ?? 50} vagas · só cartão
+                      Cancele quando quiser · sem fidelidade
                     </p>
                   ) : null}
                 </article>
@@ -1235,7 +1233,7 @@ export default function LandingPage() {
               </h2>
               <p className="mt-4 text-base leading-7 text-white/72">
                 {promoActive
-                  ? "Enquanto a promo tiver vagas, o acesso libera após o pagamento de R$1 no cartão. Sem fidelidade."
+                  ? `Ative com ${promoLabel} no primeiro mês e libere o acesso na hora. Sem fidelidade.`
                   : "O acesso começa no cadastro. Depois do trial, cartão ou boleto mantêm a assinatura em dia."}
               </p>
               <Button asChild className="mt-7 h-12 rounded-md bg-white px-6 text-[#05203C] hover:bg-[#EAF5FF]">
@@ -1311,13 +1309,13 @@ export default function LandingPage() {
               </h2>
               <p className="mt-4 text-base leading-7 text-[#30465F]">
                 {promoActive
-                  ? `Cadastro self-service. Ative com ${promoLabel} no cartão para liberar o acesso${regularMonthlyLabel ? `; depois ${regularMonthlyLabel}/mês` : ""}. Sem fidelidade.`
+                  ? `Cadastro self-service. Ative com ${promoLabel} para liberar o acesso${regularMonthlyLabel ? `; depois ${regularMonthlyLabel}/mês` : ""}. Sem fidelidade.`
                   : "O cadastro é self-service. Você cria a instituição, escolhe cartão ou boleto para depois e já entra com 7 dias grátis."}
               </p>
               <div className="mt-7 grid gap-3 text-sm font-semibold text-[#30465F]">
                 {(promoActive
                   ? [
-                      `${promoLabel} no 1º mês (só cartão)`,
+                      `${promoLabel} no 1º mês`,
                       "Cancele quando quiser · sem fidelidade",
                       "Suporte pelo WhatsApp na implantação",
                     ]

@@ -258,12 +258,12 @@ export default function CheckoutPage() {
     "R$ 500,80";
   const selectedPlanChargeNote = promoOffer
     ? selectedPlan === "custom"
-      ? `1º mês ${promoOffer.firstMonthPriceLabel} no cartão. Depois: ${customPlan?.formattedAmount || "valor combinado"} a cada ${customPlan?.intervalCount || 1} ${customPlan?.interval === "year" ? "ano(s)" : "mês(es)"}.`
+      ? `1º mês ${promoOffer.firstMonthPriceLabel}. Depois: ${customPlan?.formattedAmount || "valor combinado"} a cada ${customPlan?.intervalCount || 1} ${customPlan?.interval === "year" ? "ano(s)" : "mês(es)"}.`
       : selectedPlan === "annual"
-        ? `1º mês ${promoOffer.firstMonthPriceLabel} no cartão. Depois cobrança anual de ${annualPrice}.`
+        ? `1º mês ${promoOffer.firstMonthPriceLabel}. Depois cobrança anual de ${annualPrice}.`
         : selectedPlan === "semiannual"
-          ? `1º mês ${promoOffer.firstMonthPriceLabel} no cartão. Depois ${semiannualPrice} referente a 6 meses.`
-          : `1º mês ${promoOffer.firstMonthPriceLabel} no cartão. A partir do 2º mês ${promoOffer.regularPriceLabel || monthlyPrice}/mês.`
+          ? `1º mês ${promoOffer.firstMonthPriceLabel}. Depois ${semiannualPrice} referente a 6 meses.`
+          : `1º mês ${promoOffer.firstMonthPriceLabel}. A partir do 2º mês ${promoOffer.regularPriceLabel || monthlyPrice}/mês.`
     : selectedPlan === "custom"
       ? `Cobrança do acordo especial: ${customPlan?.formattedAmount || "valor combinado"} a cada ${customPlan?.intervalCount || 1} ${customPlan?.interval === "year" ? "ano(s)" : "mês(es)"}.`
       : selectedPlan === "annual"
@@ -273,7 +273,7 @@ export default function CheckoutPage() {
           : `Depois do período gratuito, ${monthlyPrice}/mês.`;
   const trialBenefits = promoOffer
     ? [
-        { text: `1º mês por ${promoOffer.firstMonthPriceLabel} no cartão`, icon: CalendarDays },
+        { text: `1º mês por ${promoOffer.firstMonthPriceLabel}`, icon: CalendarDays },
         { text: promoOffer.regularPriceLabel ? `Depois ${promoOffer.regularPriceLabel}/mês` : "Depois valor cheio do plano", icon: Tag },
         { text: "Acesso liberado após o pagamento", icon: Zap },
         { text: "Cancele quando quiser · sem fidelidade", icon: ShieldCheck },
@@ -506,7 +506,7 @@ export default function CheckoutPage() {
               </h1>
               <p className="mt-4 text-sm leading-6 text-white/68">
                 {promoOffer
-                  ? `Ative no cartão para liberar o acesso. A partir do 2º mês${promoOffer.regularPriceLabel ? ` cobra ${promoOffer.regularPriceLabel}` : " cobra o valor cheio"}. Sem fidelidade.`
+                  ? `Ative para liberar o acesso. A partir do 2º mês${promoOffer.regularPriceLabel ? ` cobra ${promoOffer.regularPriceLabel}` : " cobra o valor cheio"}. Sem fidelidade.`
                   : "Teste o EasyCare na sua operação antes da primeira cobrança."}
               </p>
 
@@ -568,7 +568,7 @@ export default function CheckoutPage() {
                 {promoOffer ? (
                   <div className="mt-4 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
                     Oferta de ano novo: plano mensal com <strong>{promoOffer.firstMonthPriceLabel}</strong> no 1º mês
-                    {promoOffer.regularPriceLabel ? ` · depois ${promoOffer.regularPriceLabel}/mês` : ""}. Só cartão.
+                    {promoOffer.regularPriceLabel ? ` · depois ${promoOffer.regularPriceLabel}/mês` : ""}.
                   </div>
                 ) : null}
 

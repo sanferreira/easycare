@@ -379,7 +379,7 @@ export default function Billing() {
     ? "Sua organização tem acesso permanente ao EasyCare, sem cobrança recorrente."
     : isRestricted
       ? promoOffer
-        ? `Oferta especial: ${promoOffer.firstMonthPriceLabel} no primeiro mês${promoOffer.regularPriceLabel ? `, depois ${promoOffer.regularPriceLabel}/mês` : ""}. Pagamento só no cartão. Cancele quando quiser · sem fidelidade.`
+        ? `Oferta especial: ${promoOffer.firstMonthPriceLabel} no primeiro mês${promoOffer.regularPriceLabel ? `, depois ${promoOffer.regularPriceLabel}/mês` : ""}. Cancele quando quiser · sem fidelidade.`
         : "Escolha um plano e conclua a ativação na Stripe (cartão ou boleto). Assim que o pagamento for confirmado, o EasyCare libera o acesso automaticamente."
       : view.text;
   const activationTitle = isLifetime
@@ -395,7 +395,7 @@ export default function Billing() {
     ? "Não é necessário ativar cobrança. Continue usando o sistema normalmente."
     : isRestricted
       ? promoOffer
-        ? `Finalize no cartão por ${promoOffer.firstMonthPriceLabel}. A partir do 2º mês${promoOffer.regularPriceLabel ? ` cobra ${promoOffer.regularPriceLabel}` : " cobra o valor cheio"}. Sem fidelidade.`
+        ? `Finalize por ${promoOffer.firstMonthPriceLabel}. A partir do 2º mês${promoOffer.regularPriceLabel ? ` cobra ${promoOffer.regularPriceLabel}` : " cobra o valor cheio"}. Sem fidelidade.`
         : "Escolha o plano e finalize o pagamento com cartão ou boleto na Stripe para continuar usando o EasyCare."
       : data?.stripeCancelAtPeriodEnd
         ? "Você pode usar o EasyCare até o fim do período atual. Depois disso, a assinatura não será renovada."
@@ -523,7 +523,7 @@ export default function Billing() {
                         <CheckCircle2 className="h-4 w-4 text-[#059669]" />
                         {isRestricted
                           ? promoOffer
-                            ? "Ative com cartão (promo R$1). Cancele quando quiser."
+                            ? "Ative a promo do 1º mês. Cancele quando quiser."
                             : "Ative com cartão ou boleto na Stripe para continuar após o teste."
                           : "Acesso e dados preservados durante o período contratado."}
                       </div>
@@ -562,7 +562,7 @@ export default function Billing() {
                           {data?.hasStripeCustomer
                             ? "Regularizar assinatura"
                             : promoOffer
-                              ? `Ativar por ${promoOffer.firstMonthPriceLabel} (cartão)`
+                              ? `Ativar por ${promoOffer.firstMonthPriceLabel}`
                               : "Ativar assinatura (cartão ou boleto)"}
                           <ArrowRight className="ml-2 h-4 w-4 shrink-0" />
                         </Button>
@@ -706,7 +706,7 @@ export default function Billing() {
                 {
                   title: promoOffer ? `1º mês ${promoOffer.firstMonthPriceLabel}` : "7 dias grátis",
                   text: promoOffer
-                    ? "Ative no cartão para liberar o acesso. Sem fidelidade."
+                    ? "Ative para liberar o acesso. Sem fidelidade."
                     : "Teste o sistema completo sem cobrança inicial.",
                   icon: CalendarDays,
                 },
