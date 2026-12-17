@@ -132,10 +132,7 @@ export default function Signup() {
   });
   const promoActive = Boolean(promoQuery.data?.active);
   const promoLabel = promoQuery.data?.firstMonthPriceLabel || "R$ 1,00";
-  const regularPriceLabel = promoQuery.data?.regularPriceLabel;
-  const promoHeadline = regularPriceLabel
-    ? `Ano novo, cuidado organizado: traga sua operação pro EasyCare por apenas ${promoLabel} no primeiro mês, depois ${regularPriceLabel}/mês`
-    : `Ano novo, cuidado organizado: traga sua operação pro EasyCare por apenas ${promoLabel} no primeiro mês`;
+  const promoHeadline = `Ano novo, cuidado organizado: traga sua operação pro EasyCare por apenas ${promoLabel} no primeiro mês`;
   const supportUrl = useMemo(
     () => buildSupportWhatsappUrl(
       promoActive
@@ -191,7 +188,7 @@ export default function Signup() {
       if (data.promo) {
         toast({
           title: "Conta criada. Ative com R$1",
-          description: `1º mês por ${data.promo.firstMonthPriceLabel}${data.promo.regularPriceLabel ? `, depois ${data.promo.regularPriceLabel}/mês` : ""}.`,
+          description: `1º mês por ${data.promo.firstMonthPriceLabel}.`,
         });
       } else {
         toast({
@@ -300,9 +297,7 @@ export default function Signup() {
               {(promoActive
                 ? [
                     `Ative com ${promoLabel} para liberar o acesso.`,
-                    regularPriceLabel
-                      ? `A partir do 2º mês: ${regularPriceLabel}/mês.`
-                      : "A partir do 2º mês cobra o valor cheio do plano.",
+                    "A partir do 2º mês cobra o valor do plano.",
                     "Cancele quando quiser, sem fidelidade.",
                   ]
                 : [
@@ -484,7 +479,7 @@ export default function Signup() {
                         </p>
                         <p className="mt-1 text-xs leading-5 text-[#65758B]">
                           {promoActive
-                            ? `Após o cadastro você ativa por ${promoLabel}. A partir do 2º mês${regularPriceLabel ? ` cobra ${regularPriceLabel}` : " cobra o valor cheio"}.`
+                            ? `Após o cadastro você ativa por ${promoLabel}. A partir do 2º mês cobra o valor do plano.`
                             : "Depois do teste, a cobrança é online na Stripe. Dá pra pagar com cartão ou boleto no próprio checkout."}
                         </p>
                       </div>

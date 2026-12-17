@@ -379,7 +379,7 @@ export default function Billing() {
     ? "Sua organização tem acesso permanente ao EasyCare, sem cobrança recorrente."
     : isRestricted
       ? promoOffer
-        ? `Oferta especial: ${promoOffer.firstMonthPriceLabel} no primeiro mês${promoOffer.regularPriceLabel ? `, depois ${promoOffer.regularPriceLabel}/mês` : ""}. Cancele quando quiser, sem fidelidade.`
+        ? `Oferta especial: ${promoOffer.firstMonthPriceLabel} no primeiro mês. Cancele quando quiser, sem fidelidade.`
         : "Escolha um plano e conclua a ativação na Stripe (cartão ou boleto). Assim que o pagamento for confirmado, o EasyCare libera o acesso automaticamente."
       : view.text;
   const activationTitle = isLifetime
@@ -395,7 +395,7 @@ export default function Billing() {
     ? "Não é necessário ativar cobrança. Continue usando o sistema normalmente."
     : isRestricted
       ? promoOffer
-        ? `Finalize por ${promoOffer.firstMonthPriceLabel}. A partir do 2º mês${promoOffer.regularPriceLabel ? ` cobra ${promoOffer.regularPriceLabel}` : " cobra o valor cheio"}. Sem fidelidade.`
+        ? `Finalize por ${promoOffer.firstMonthPriceLabel}. A partir do 2º mês cobra o valor do plano. Sem fidelidade.`
         : "Escolha o plano e finalize o pagamento com cartão ou boleto na Stripe para continuar usando o EasyCare."
       : data?.stripeCancelAtPeriodEnd
         ? "Você pode usar o EasyCare até o fim do período atual. Depois disso, a assinatura não será renovada."

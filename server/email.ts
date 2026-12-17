@@ -173,7 +173,7 @@ export async function sendSignupWelcomeEmail(input: SignupWelcomeEmailInput) {
   const trialEnds = formatDatePtBr(input.trialEndsAt);
   const isPromo = Boolean(input.promoOffer);
   const paymentHint = isPromo
-    ? `Ative agora com ${input.promoOffer!.firstMonthPriceLabel} no 1º mês${input.promoOffer!.regularPriceLabel ? ` (depois ${input.promoOffer!.regularPriceLabel}/mês)` : ""}. Cancele quando quiser.`
+    ? `Ative agora com ${input.promoOffer!.firstMonthPriceLabel} no 1º mês. Cancele quando quiser.`
     : input.paymentMethod === "manual_boleto"
       ? "No fim do teste, nossa equipe envia o boleto manual para manter o acesso."
       : "No fim do teste, ative a assinatura na Stripe. Lá você pode pagar com cartão ou boleto. Sem cobrança durante o período gratuito.";
@@ -236,7 +236,7 @@ export async function sendSignupCommercialAlertEmail(input: SignupCommercialEmai
   const trialEnds = formatDatePtBr(input.trialEndsAt);
   const isPromo = Boolean(input.promoOffer);
   const boletoHint = isPromo
-    ? `<p style="margin:16px 0 0;color:#405875;font-size:14px;line-height:1.6;">Cliente entrou na promo <strong>${escapeHtml(input.promoOffer!.firstMonthPriceLabel)} no 1º mês</strong>${input.promoOffer!.regularPriceLabel ? ` (depois ${escapeHtml(input.promoOffer!.regularPriceLabel)}/mês)` : ""}. Sem trial: precisa pagar para liberar.</p>`
+    ? `<p style="margin:16px 0 0;color:#405875;font-size:14px;line-height:1.6;">Cliente entrou na promo <strong>${escapeHtml(input.promoOffer!.firstMonthPriceLabel)} no 1º mês</strong>. Sem trial: precisa pagar para liberar.</p>`
     : input.paymentMethod === "manual_boleto"
       ? "<p style=\"margin:16px 0 0;color:#9A3412;font-size:14px;line-height:1.6;\"><strong>Ação:</strong> cliente escolheu boleto manual. Enviar cobrança pela equipe antes do fim do teste.</p>"
       : "<p style=\"margin:16px 0 0;color:#405875;font-size:14px;line-height:1.6;\">Cliente escolheu Stripe (cartão ou boleto no checkout). Pode ativar em Cobrança após o teste.</p>";

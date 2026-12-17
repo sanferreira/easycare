@@ -861,7 +861,6 @@ export default function LandingPage() {
   const monthlyPlan = plansQuery.data?.plans.find((plan) => plan.id === "monthly");
   const semiannualPlan = plansQuery.data?.plans.find((plan) => plan.id === "semiannual");
   const annualPlan = plansQuery.data?.plans.find((plan) => plan.id === "annual");
-  const regularMonthlyLabel = monthlyPlan?.formattedAmount || promoQuery.data?.regularPriceLabel || null;
   const ctaLabel = promoActive ? `Começar por ${promoLabel}` : "Começar teste grátis";
   const supportWhatsappUrl = useMemo(
     () => buildSupportWhatsappUrl(
@@ -912,9 +911,7 @@ export default function LandingPage() {
     },
   ];
 
-  const promoHeadline = regularMonthlyLabel
-    ? `Ano novo, cuidado organizado: traga sua operação pro EasyCare por apenas ${promoLabel} no primeiro mês, depois ${regularMonthlyLabel}/mês`
-    : `Ano novo, cuidado organizado: traga sua operação pro EasyCare por apenas ${promoLabel} no primeiro mês`;
+  const promoHeadline = `Ano novo, cuidado organizado: traga sua operação pro EasyCare por apenas ${promoLabel} no primeiro mês`;
 
   return (
     <div className="min-h-screen bg-white text-[#05203C]">
@@ -1142,7 +1139,7 @@ export default function LandingPage() {
               title="Planos para cada tamanho de operação."
               text={
                 promoActive
-                  ? `Ano novo, cuidado organizado: traga sua operação pro EasyCare por apenas ${promoLabel} no primeiro mês${regularMonthlyLabel ? `, depois ${regularMonthlyLabel}/mês` : ""}. Todos os planos com os mesmos recursos, sem fidelidade.`
+                  ? `Ano novo, cuidado organizado: traga sua operação pro EasyCare por apenas ${promoLabel} no primeiro mês. Todos os planos com os mesmos recursos, sem fidelidade.`
                   : "Escolha mensal, semestral ou anual. Todos com 7 dias grátis e acesso completo. Depois do teste, pague com cartão ou boleto."
               }
               centered
@@ -1173,15 +1170,12 @@ export default function LandingPage() {
 
                   {card.featured && promoActive ? (
                     <div className="mt-4">
-                      <p className="text-sm font-semibold text-[#53657A]">
-                        De <span className="line-through">{regularMonthlyLabel || "—"}</span>
-                      </p>
-                      <div className="mt-1 flex flex-wrap items-end gap-2">
+                      <div className="flex flex-wrap items-end gap-2">
                         <h3 className="text-4xl font-extrabold tracking-normal text-[#05203C]">{promoLabel}</h3>
                         <span className="mb-1 text-sm font-bold text-[#53657A]">no 1º mês</span>
                       </div>
                       <p className="mt-2 text-sm text-[#53657A]">
-                        Depois {regularMonthlyLabel || "valor cheio"}/mês, até {card.patients} pacientes
+                        Até {card.patients} pacientes
                       </p>
                     </div>
                   ) : (
@@ -1309,7 +1303,7 @@ export default function LandingPage() {
               </h2>
               <p className="mt-4 text-base leading-7 text-[#30465F]">
                 {promoActive
-                  ? `Cadastro self-service. Ative com ${promoLabel} para liberar o acesso${regularMonthlyLabel ? `; depois ${regularMonthlyLabel}/mês` : ""}. Sem fidelidade.`
+                  ? `Cadastro self-service. Ative com ${promoLabel} para liberar o acesso. Sem fidelidade.`
                   : "O cadastro é self-service. Você cria a instituição, escolhe cartão ou boleto para depois e já entra com 7 dias grátis."}
               </p>
               <div className="mt-7 grid gap-3 text-sm font-semibold text-[#30465F]">
