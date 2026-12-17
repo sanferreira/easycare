@@ -450,12 +450,11 @@ export function CaduSupportChat() {
             <button
               type="button"
               onClick={(event) => handleMinimizePeek(event)}
-              className="pointer-events-auto absolute -left-1 top-1 z-[2] inline-flex items-center gap-1 rounded-full border border-[#D8E7F5] bg-white px-2 py-1 text-[10px] font-semibold text-[#0B5CAB] shadow-md transition hover:bg-[#F8FBFF]"
+              className="pointer-events-auto absolute left-0 top-0 z-[2] inline-flex h-6 w-6 items-center justify-center rounded-full border border-[#D8E7F5] bg-white text-[#0B5CAB] shadow-md transition hover:bg-[#F8FBFF]"
               aria-label="Minimizar Cadu"
-              title="Minimizar Cadu"
+              title="Minimizar"
             >
-              <Minus className="h-3 w-3" />
-              Minimizar
+              <Minus className="h-3.5 w-3.5" strokeWidth={2.5} />
             </button>
             <button
               type="button"
