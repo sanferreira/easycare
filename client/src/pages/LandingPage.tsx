@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
 import { Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import gsap from "gsap";
@@ -531,46 +531,320 @@ function SolutionCard({ item }: { item: CardItem }) {
   );
 }
 
-function PlatformVisual() {
-  return (
-    <div className="rounded-md border border-[#D8E7F5] bg-white p-4 shadow-sm">
-      <div className="rounded-md bg-[#F3F9FF] p-4">
-        <div className="flex items-center justify-between border-b border-[#D8E7F5] pb-3">
-          <div className="flex items-center gap-2">
-            <span className="h-2.5 w-2.5 rounded-full bg-[#0B5CAB]" />
-            <span className="h-2.5 w-2.5 rounded-full bg-[#24A148]" />
-            <span className="h-2.5 w-2.5 rounded-full bg-[#F59E0B]" />
-          </div>
-          <span className="text-xs font-bold uppercase text-[#5F7085]">EasyCare 360</span>
-        </div>
+const productTourScreens = [
+  {
+    id: "dashboard",
+    label: "Dashboard",
+    title: "Rotina do dia sob controle",
+    caption: "Pacientes, pendências e plantões na mesma visão.",
+  },
+  {
+    id: "medicacao",
+    label: "Medicação",
+    title: "Dose certa, no horário certo",
+    caption: "Agenda de medicação com status e responsável.",
+  },
+  {
+    id: "ponto",
+    label: "Ponto",
+    title: "Equipe com batida auditável",
+    caption: "Entrada, saída e ajustes sem planilha.",
+  },
+  {
+    id: "financeiro",
+    label: "Financeiro",
+    title: "Resultado previsto sem Excel",
+    caption: "Contratos, mensalidades e margem da operação.",
+  },
+] as const;
 
-        <div className="mt-5 grid gap-3">
-          {platformRows.map((row) => (
-            <div key={row.title} className="grid gap-3 rounded-md bg-white p-4 sm:grid-cols-[44px_1fr]">
-              <span className="flex h-11 w-11 items-center justify-center rounded-md bg-[#EAF5FF] text-[#0B5CAB]">
-                <row.icon className="h-5 w-5" />
-              </span>
-              <div>
-                <h3 className="text-base font-extrabold tracking-normal text-[#05203C]">{row.title}</h3>
-                <p className="mt-1 text-sm leading-6 text-[#53657A]">{row.text}</p>
-              </div>
+type ProductTourScreenId = (typeof productTourScreens)[number]["id"];
+
+const productTourSteps: Array<{ screen: ProductTourScreenId; x: number; y: number }> = [
+  { screen: "dashboard", x: 34, y: 42 },
+  { screen: "dashboard", x: 72, y: 58 },
+  { screen: "medicacao", x: 48, y: 46 },
+  { screen: "medicacao", x: 78, y: 62 },
+  { screen: "ponto", x: 40, y: 52 },
+  { screen: "financeiro", x: 68, y: 48 },
+];
+
+function ProductScreenContent({ screen }: { screen: ProductTourScreenId }) {
+  if (screen === "medicacao") {
+    return (
+      <div className="space-y-3">
+        <div className="flex items-center justify-between">
+          <p className="text-sm font-extrabold text-[#05203C]">Medicações de hoje</p>
+          <span className="rounded-md bg-emerald-50 px-2 py-1 text-[11px] font-bold text-emerald-700">8/12 ok</span>
+        </div>
+        {[
+          ["08:00", "Losartana 50mg", "D. Helena", "Aplicada"],
+          ["10:00", "Insulina NPH", "Sr. Paulo", "Pendente"],
+          ["12:00", "Omeprazol 20mg", "D. Clara", "Pendente"],
+        ].map(([time, med, patient, status]) => (
+          <div key={`${time}-${med}`} className="flex items-center gap-3 rounded-md border border-[#E4EEF7] bg-white px-3 py-2.5">
+            <span className="w-12 text-xs font-extrabold text-[#0B5CAB]">{time}</span>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-bold text-[#05203C]">{med}</p>
+              <p className="truncate text-xs text-[#65758B]">{patient}</p>
+            </div>
+            <span className={`rounded-md px-2 py-1 text-[10px] font-bold ${status === "Aplicada" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}>
+              {status}
+            </span>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (screen === "ponto") {
+    return (
+      <div className="space-y-3">
+        <div className="flex items-center justify-between">
+          <p className="text-sm font-extrabold text-[#05203C]">Ponto eletrônico</p>
+          <span className="text-xs font-semibold text-[#65758B]">Turno manhã</span>
+        </div>
+        <div className="grid grid-cols-3 gap-2">
+          {[
+            ["12", "Presentes"],
+            ["2", "Atrasos"],
+            ["1", "Falta"],
+          ].map(([value, label]) => (
+            <div key={label} className="rounded-md bg-[#F3F9FF] px-3 py-3 text-center">
+              <p className="text-xl font-extrabold text-[#05203C]">{value}</p>
+              <p className="mt-1 text-[11px] font-semibold text-[#65758B]">{label}</p>
             </div>
           ))}
         </div>
+        {[
+          ["Ana Ribeiro", "Enfermagem", "07:58"],
+          ["Marcos Lima", "Cuidador", "08:12"],
+          ["Juliana Costa", "Técnica", "07:51"],
+        ].map(([name, role, time]) => (
+          <div key={name} className="flex items-center justify-between rounded-md border border-[#E4EEF7] bg-white px-3 py-2.5">
+            <div>
+              <p className="text-sm font-bold text-[#05203C]">{name}</p>
+              <p className="text-xs text-[#65758B]">{role}</p>
+            </div>
+            <span className="text-sm font-extrabold text-[#0B5CAB]">{time}</span>
+          </div>
+        ))}
+      </div>
+    );
+  }
 
-        <div className="mt-4 grid gap-3 sm:grid-cols-3">
+  if (screen === "financeiro") {
+    return (
+      <div className="space-y-3">
+        <div className="rounded-md bg-[#05203C] px-4 py-4 text-white">
+          <p className="text-xs font-semibold text-white/65">Resultado previsto do mês</p>
+          <p className="mt-1 text-3xl font-extrabold tracking-normal">R$ 48.250</p>
+          <p className="mt-2 text-xs font-semibold text-emerald-300">+12% vs mês anterior</p>
+        </div>
+        {[
+          ["Mensalidades", "R$ 62.400", "Recebido"],
+          ["Folha / plantões", "R$ 18.900", "Previsto"],
+          ["Insumos", "R$ 4.250", "Previsto"],
+        ].map(([label, value, tag]) => (
+          <div key={label} className="flex items-center justify-between rounded-md border border-[#E4EEF7] bg-white px-3 py-2.5">
+            <div>
+              <p className="text-sm font-bold text-[#05203C]">{label}</p>
+              <p className="text-xs text-[#65758B]">{tag}</p>
+            </div>
+            <span className="text-sm font-extrabold text-[#05203C]">{value}</span>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      <div className="grid grid-cols-3 gap-2">
+        {[
+          ["42", "pacientes"],
+          ["7", "pendências"],
+          ["12", "plantões"],
+        ].map(([value, label]) => (
+          <div key={label} className="rounded-md bg-[#F3F9FF] px-3 py-3">
+            <p className="text-xl font-extrabold text-[#05203C]">{value}</p>
+            <p className="mt-1 text-[11px] font-semibold text-[#65758B]">{label}</p>
+          </div>
+        ))}
+      </div>
+      <div className="rounded-md border border-[#E4EEF7] bg-white p-3">
+        <p className="text-xs font-bold uppercase tracking-wide text-[#0B5CAB]">Próximas ações</p>
+        <div className="mt-3 space-y-2">
           {[
-            ["42", "pacientes"],
-            ["12", "plantões hoje"],
-            ["R$", "resultado previsto"],
-          ].map(([value, label]) => (
-            <div key={label} className="rounded-md bg-[#05203C] p-4 text-white">
-              <p className="text-2xl font-extrabold">{value}</p>
-              <p className="mt-1 text-xs font-semibold text-white/70">{label}</p>
+            "Revisar medicação das 10h",
+            "Confirmar escala do fim de semana",
+            "Fechar mensalidades em atraso",
+          ].map((item) => (
+            <div key={item} className="flex items-center gap-2 text-sm font-semibold text-[#30465F]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#0B5CAB]" />
+              {item}
             </div>
           ))}
         </div>
       </div>
+      <div className="grid grid-cols-2 gap-2">
+        <div className="rounded-md border border-[#E4EEF7] bg-white p-3">
+          <p className="text-xs font-semibold text-[#65758B]">Ocupação</p>
+          <p className="mt-1 text-lg font-extrabold text-[#05203C]">86%</p>
+        </div>
+        <div className="rounded-md border border-[#E4EEF7] bg-white p-3">
+          <p className="text-xs font-semibold text-[#65758B]">Famílias ativas</p>
+          <p className="mt-1 text-lg font-extrabold text-[#05203C]">29</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ProductTourDemo() {
+  const frameRef = useRef<HTMLDivElement>(null);
+  const [activeId, setActiveId] = useState<ProductTourScreenId>("dashboard");
+  const [cursor, setCursor] = useState({ x: 34, y: 42 });
+  const [tilt, setTilt] = useState({ x: 0, y: 0 });
+  const [hovering, setHovering] = useState(false);
+  const [reduceMotion, setReduceMotion] = useState(false);
+
+  const activeScreen = productTourScreens.find((screen) => screen.id === activeId) ?? productTourScreens[0];
+
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const sync = () => setReduceMotion(media.matches);
+    sync();
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, []);
+
+  useEffect(() => {
+    if (hovering || reduceMotion) return undefined;
+    let step = 0;
+    const timer = window.setInterval(() => {
+      step = (step + 1) % productTourSteps.length;
+      const next = productTourSteps[step];
+      setActiveId(next.screen);
+      setCursor({ x: next.x, y: next.y });
+    }, 2200);
+    return () => window.clearInterval(timer);
+  }, [hovering, reduceMotion]);
+
+  function handleMove(event: ReactMouseEvent<HTMLDivElement>) {
+    const rect = frameRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const px = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
+    const py = Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height));
+    setCursor({ x: px * 100, y: py * 100 });
+    if (!reduceMotion) {
+      setTilt({
+        x: (py - 0.5) * -7,
+        y: (px - 0.5) * 9,
+      });
+    }
+  }
+
+  function handleLeave() {
+    setHovering(false);
+    setTilt({ x: 0, y: 0 });
+  }
+
+  const frameStyle = {
+    transform: reduceMotion ? undefined : `perspective(1200px) rotateX(${tilt.x}deg) rotateY(${tilt.y}deg)`,
+  } as CSSProperties;
+
+  return (
+    <div className="product-tour">
+      <div className="mb-5 flex flex-wrap gap-2">
+        {productTourScreens.map((screen) => {
+          const selected = screen.id === activeId;
+          return (
+            <button
+              key={screen.id}
+              type="button"
+              onClick={() => {
+                setActiveId(screen.id);
+                setCursor({ x: 52, y: 48 });
+              }}
+              className={`rounded-md px-3 py-2 text-sm font-bold transition ${
+                selected
+                  ? "bg-[#0B5CAB] text-white"
+                  : "bg-white text-[#30465F] ring-1 ring-[#D8E7F5] hover:bg-[#EAF5FF] hover:text-[#0B5CAB]"
+              }`}
+            >
+              {screen.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div
+        ref={frameRef}
+        className={`product-tour-frame${hovering ? " is-hovering" : ""}`}
+        style={frameStyle}
+        onMouseEnter={() => setHovering(true)}
+        onMouseMove={handleMove}
+        onMouseLeave={handleLeave}
+      >
+        <div className="product-tour-chrome">
+          <div className="flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full bg-[#FF5F57]" />
+            <span className="h-2.5 w-2.5 rounded-full bg-[#FEBC2E]" />
+            <span className="h-2.5 w-2.5 rounded-full bg-[#28C840]" />
+          </div>
+          <div className="product-tour-url">app.easycaregestao.com.br/{activeScreen.id}</div>
+        </div>
+
+        <div className="product-tour-body">
+          <aside className="product-tour-sidebar">
+            <p className="text-[11px] font-extrabold uppercase tracking-wide text-[#86D7FF]">EasyCare</p>
+            <div className="mt-4 space-y-1.5">
+              {productTourScreens.map((screen) => (
+                <button
+                  key={screen.id}
+                  type="button"
+                  onClick={() => setActiveId(screen.id)}
+                  className={`block w-full rounded-md px-2.5 py-2 text-left text-xs font-bold transition ${
+                    screen.id === activeId ? "bg-white/15 text-white" : "text-white/60 hover:bg-white/10 hover:text-white"
+                  }`}
+                >
+                  {screen.label}
+                </button>
+              ))}
+            </div>
+          </aside>
+
+          <div className="product-tour-main">
+            <div className="mb-4">
+              <p className="text-xs font-bold uppercase tracking-wide text-[#0B5CAB]">{activeScreen.label}</p>
+              <h3 className="mt-1 text-xl font-extrabold tracking-normal text-[#05203C]">{activeScreen.title}</h3>
+              <p className="mt-1 text-sm text-[#65758B]">{activeScreen.caption}</p>
+            </div>
+            <ProductScreenContent screen={activeId} />
+          </div>
+        </div>
+
+        <div
+          className="product-tour-cursor"
+          style={{ left: `${cursor.x}%`, top: `${cursor.y}%` }}
+          aria-hidden
+        >
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+            <path
+              d="M5 3.5L19.5 12.2L12.4 13.7L9.8 20.5L5 3.5Z"
+              fill="#05203C"
+              stroke="white"
+              strokeWidth="1.4"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </div>
+      </div>
+
+      <p className="mt-4 text-center text-sm font-semibold text-[#53657A]">
+        Passe o mouse na tela para explorar. O cursor mostra o fluxo da operação.
+      </p>
     </div>
   );
 }
@@ -1052,28 +1326,24 @@ export default function LandingPage() {
         </section>
 
         <section id="plataforma" className="bg-[#F7FBFC] px-5 py-16 sm:px-8 lg:py-20">
-          <div className="mx-auto grid max-w-7xl gap-10 lg:grid-cols-[0.9fr_1.1fr] lg:items-center">
-            <div>
-              <SectionHeading
-                eyebrow="Plataforma"
-                title="O que estava desorganizado, passa ter organização e controle."
-                text="Cada registro fica no módulo certo, com histórico, responsável e acesso conforme o perfil do usuário."
-              />
-              <div className="mt-7 space-y-4">
-                {[
-                  "Dashboard com pacientes, pendências e rotina do dia.",
-                  "Ponto eletrônico com batida, ajuste, auditoria e fechamento.",
-                  "Calculadora automática para mensalidades, custos e resultado previsto.",
-                  "Permissões para gestor, equipe e família acessarem somente o necessário.",
-                ].map((item) => (
-                  <div key={item} className="flex gap-3 text-sm font-semibold leading-6 text-[#30465F]">
-                    <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#24A148]" />
-                    {item}
-                  </div>
-                ))}
-              </div>
+          <div className="mx-auto max-w-7xl">
+            <SectionHeading
+              eyebrow="Plataforma"
+              title="Veja o EasyCare por dentro."
+              text="Passe o mouse na tela e acompanhe o fluxo da operação: dashboard, medicação, ponto e financeiro."
+              centered
+            />
+            <div className="mx-auto mt-10 max-w-5xl">
+              <ProductTourDemo />
             </div>
-            <PlatformVisual />
+            <div className="mx-auto mt-10 grid max-w-5xl gap-5 sm:grid-cols-2 lg:grid-cols-4">
+              {platformRows.map((row) => (
+                <div key={row.title}>
+                  <p className="text-sm font-extrabold text-[#05203C]">{row.title}</p>
+                  <p className="mt-2 text-sm leading-6 text-[#53657A]">{row.text}</p>
+                </div>
+              ))}
+            </div>
           </div>
         </section>
 
