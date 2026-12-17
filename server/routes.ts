@@ -156,10 +156,27 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   });
   const familyInviteRateLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 30,
+    max: 20,
     standardHeaders: true,
     legacyHeaders: false,
+    validate: false,
+    keyGenerator: (req) => {
+      const token = String(req.params?.token || "").slice(0, 16);
+      return `fam-invite-get:${req.ip || "unknown"}:${token}`;
+    },
     message: { message: "Muitas tentativas. Tente novamente em alguns minutos." },
+  });
+  const familyInviteCreateRateLimiter = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    max: 20,
+    standardHeaders: true,
+    legacyHeaders: false,
+    validate: false,
+    keyGenerator: (req) => {
+      const userId = req.session?.user?.id;
+      return `fam-invite-create:${userId || req.ip || "unknown"}`;
+    },
+    message: { message: "Muitos convites gerados. Tente novamente em alguns minutos." },
   });
 
   const sanitizeUser = <T extends {
@@ -4177,7 +4194,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       });
     }
   });
-  app.post("/api/family/:id/portal-invite", requireAuth, async (req, res) => {
+  app.post("/api/family/:id/portal-invite", requireAuth, familyInviteCreateRateLimiter, async (req, res) => {
     try {
       const orgId = getOrgId(req);
       const memberId = Number(req.params.id);
