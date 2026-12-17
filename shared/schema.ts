@@ -30,7 +30,7 @@ export const organizations = pgTable("organizations", {
   manualAccessUntil: timestamp("manual_access_until"),
   trialReminderSentFor: text("trial_reminder_sent_for"), // ISO date of manualAccessUntil already reminded
   // Commercial hub (superadmin Contas)
-  lifecycleStage: text("lifecycle_stage").default("trial"), // trial | onboarding | active | at_risk | churning | churned | special
+  lifecycleStage: text("lifecycle_stage").default("trial"), // trial | onboarding | active | at_risk | churning | churned | special | vitalicio
   commercialOwnerUserId: integer("commercial_owner_user_id"),
   tags: text("tags").default("[]"), // JSON string array
   nextFollowUpAt: timestamp("next_follow_up_at"),
@@ -248,6 +248,10 @@ export const residents = pgTable("residents", {
   neighborhood: text("neighborhood"),
   city: text("city"),
   state: text("state"),
+  // Cuidadores preferenciais (1º / 2º / 3º) — opcional
+  preferredStaffId1: integer("preferred_staff_id_1"),
+  preferredStaffId2: integer("preferred_staff_id_2"),
+  preferredStaffId3: integer("preferred_staff_id_3"),
 });
 
 // ===== FAMILY MEMBERS / RESPONSIBLE =====
@@ -417,12 +421,30 @@ export const pharmacyMovements = pgTable("pharmacy_movements", {
   adminUnique: uniqueIndex("pharmacy_movements_admin_unique").on(table.medicationAdministrationId),
 }));
 
+// ===== STAFF DOCUMENTS =====
+export const staffDocuments = pgTable("staff_documents", {
+  id: serial("id").primaryKey(),
+  organizationId: integer("organization_id").notNull(),
+  staffId: integer("staff_id").notNull(),
+  title: text("title").notNull(),
+  subtitle: text("subtitle"),
+  category: text("category").notNull().default("contrato"),
+  fileName: text("file_name").notNull(),
+  fileType: text("file_type"),
+  fileSize: integer("file_size"),
+  fileData: text("file_data").notNull(),
+  createdByUserId: integer("created_by_user_id"),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => ({
+  orgStaffIdx: index("staff_documents_org_staff_idx").on(table.organizationId, table.staffId, table.createdAt),
+}));
+
 // ===== STAFF =====
 export const staff = pgTable("staff", {
   id: serial("id").primaryKey(),
   organizationId: integer("organization_id").notNull(),
   name: text("name").notNull(),
-  employmentType: text("employment_type").default("clt"), // clt | pj
+  employmentType: text("employment_type").default("clt"), // clt | pj | autonomo
   cpf: text("cpf"),
   cnpj: text("cnpj"),
   shiftValue: real("shift_value").default(0), // valor base por plantão
@@ -448,6 +470,43 @@ export const staff = pgTable("staff", {
   workSchedule: text("work_schedule"),
   admissionDate: date("admission_date"),
   active: boolean("active").default(true),
+  // Status operacional da equipe
+  workforceStatus: text("workforce_status").notNull().default("contratado"), // contratado | reserva | demitido
+  formation: text("formation"), // formação (editável)
+  uniformSize: text("uniform_size"), // tamanho de fardamento
+});
+
+// ===== APPROVED PROCESSES (processos seletivos aprovados) =====
+export const approvedProcesses = pgTable("approved_processes", {
+  id: serial("id").primaryKey(),
+  organizationId: integer("organization_id").notNull(),
+  candidateName: text("candidate_name").notNull(),
+  phone: text("phone"),
+  email: text("email"),
+  formation: text("formation"),
+  uniformSize: text("uniform_size"),
+  notes: text("notes"),
+  status: text("status").notNull().default("aprovado"),
+  approvedAt: timestamp("approved_at").defaultNow(),
+  convertedStaffId: integer("converted_staff_id"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// ===== AGENDA REMINDERS =====
+export const agendaReminders = pgTable("agenda_reminders", {
+  id: serial("id").primaryKey(),
+  organizationId: integer("organization_id").notNull(),
+  title: text("title").notNull(),
+  description: text("description"),
+  category: text("category").notNull().default("geral"),
+  dueAt: timestamp("due_at").notNull(),
+  notifyAt: timestamp("notify_at"),
+  status: text("status").notNull().default("pending"),
+  assignedStaffId: integer("assigned_staff_id"),
+  relatedResidentId: integer("related_resident_id"),
+  createdByUserId: integer("created_by_user_id"),
+  completedAt: timestamp("completed_at"),
+  createdAt: timestamp("created_at").defaultNow(),
 });
 
 // ===== OCCURRENCES =====
@@ -557,12 +616,28 @@ export const timeClockClosures = pgTable("time_clock_closures", {
 });
 
 // ===== CONTRACTS =====
+// ===== SERVICE PLANS (catálogo editável pela organização) =====
+export const servicePlans = pgTable("service_plans", {
+  id: serial("id").primaryKey(),
+  organizationId: integer("organization_id").notNull(),
+  code: text("code").notNull(), // chave usada em contracts.plan (ex.: standard)
+  name: text("name").notNull(),
+  description: text("description"),
+  hoursLabel: text("hours_label"),
+  recurrence: text("recurrence").notNull().default("recorrente"), // avulso | recorrente
+  baseValue: real("base_value"),
+  active: boolean("active").notNull().default(true),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 export const contracts = pgTable("contracts", {
   id: serial("id").primaryKey(),
   organizationId: integer("organization_id").notNull(),
   residentId: integer("resident_id").notNull(),
-  plan: text("plan").notNull().default("standard"), // standard | premium | vip
+  plan: text("plan").notNull().default("standard"), // code do service_plans (editável)
   monthlyValue: real("monthly_value").notNull(),
+  discount: real("discount").default(0), // desconto de negociação (não altera o modelo do plano)
   startDate: date("start_date").notNull(),
   endDate: date("end_date"),
   status: text("status").notNull().default("active"), // active | suspended | terminated
@@ -596,6 +671,7 @@ export const accountsPayable = pgTable("accounts_payable", {
   id: serial("id").primaryKey(),
   organizationId: integer("organization_id").notNull(),
   staffId: integer("staff_id"),
+  residentId: integer("resident_id"), // despesa opcionalmente atrelada ao paciente
   title: text("title").notNull(),
   category: text("category").notNull().default("staff"), // staff | encargos | servicos | outros
   referenceMonth: text("reference_month"), // "2026-04"
@@ -785,6 +861,7 @@ export const monthlyFeesRelations = relations(monthlyFees, ({ one }) => ({
 
 export const accountsPayableRelations = relations(accountsPayable, ({ one }) => ({
   staff: one(staff, { fields: [accountsPayable.staffId], references: [staff.id] }),
+  resident: one(residents, { fields: [accountsPayable.residentId], references: [residents.id] }),
 }));
 
 export const timeClockLocationsRelations = relations(timeClockLocations, ({ one, many }) => ({
@@ -838,6 +915,10 @@ export const insertMedicalRecordSchema = createInsertSchema(medicalRecords).omit
 export const insertComorbiditySchema = createInsertSchema(comorbidities).omit({ id: true, createdAt: true });
 export const insertFamilyMemberSchema = createInsertSchema(familyMembers).omit({ id: true, createdAt: true });
 export const insertPatientDocumentSchema = createInsertSchema(patientDocuments).omit({ id: true, createdAt: true });
+export const insertStaffDocumentSchema = createInsertSchema(staffDocuments).omit({ id: true, createdAt: true });
+export const insertApprovedProcessSchema = createInsertSchema(approvedProcesses).omit({ id: true, createdAt: true, approvedAt: true });
+export const insertAgendaReminderSchema = createInsertSchema(agendaReminders).omit({ id: true, createdAt: true });
+export const insertServicePlanSchema = createInsertSchema(servicePlans).omit({ id: true, createdAt: true });
 export const insertContractSchema = createInsertSchema(contracts).omit({ id: true, createdAt: true });
 export const insertMonthlyFeeSchema = createInsertSchema(monthlyFees).omit({ id: true, createdAt: true });
 export const insertAccountPayableSchema = createInsertSchema(accountsPayable).omit({ id: true, createdAt: true });
@@ -869,6 +950,13 @@ export const patientDocumentFormSchema = createInsertSchema(patientDocuments).om
   id: true,
   organizationId: true,
   residentId: true,
+  createdByUserId: true,
+  createdAt: true,
+});
+export const staffDocumentFormSchema = createInsertSchema(staffDocuments).omit({
+  id: true,
+  organizationId: true,
+  staffId: true,
   createdByUserId: true,
   createdAt: true,
 });
@@ -910,6 +998,17 @@ export type MedicalRecord = typeof medicalRecords.$inferSelect;
 export type Comorbidity = typeof comorbidities.$inferSelect;
 export type FamilyMember = typeof familyMembers.$inferSelect;
 export type PatientDocument = typeof patientDocuments.$inferSelect;
+export type StaffDocument = typeof staffDocuments.$inferSelect;
+export type InsertStaffDocument = z.infer<typeof insertStaffDocumentSchema>;
+export type ApprovedProcess = typeof approvedProcesses.$inferSelect;
+export type AgendaReminder = typeof agendaReminders.$inferSelect;
+export type InsertApprovedProcess = z.infer<typeof insertApprovedProcessSchema>;
+export type InsertAgendaReminder = z.infer<typeof insertAgendaReminderSchema>;
+export type UpdateApprovedProcessRequest = Partial<InsertApprovedProcess>;
+export type UpdateAgendaReminderRequest = Partial<InsertAgendaReminder>;
+export type ServicePlan = typeof servicePlans.$inferSelect;
+export type InsertServicePlan = z.infer<typeof insertServicePlanSchema>;
+export type UpdateServicePlanRequest = Partial<InsertServicePlan>;
 export type Contract = typeof contracts.$inferSelect;
 export type MonthlyFee = typeof monthlyFees.$inferSelect;
 export type AccountPayable = typeof accountsPayable.$inferSelect;

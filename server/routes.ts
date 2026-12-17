@@ -37,6 +37,7 @@ import {
   normalizeStockUnit,
   parseStrengthText,
 } from "@shared/pharmacy";
+import { registerCaduProxy } from "./cadu-proxy";
 
 const SessionStore = connectPgSimple(session);
 
@@ -58,6 +59,9 @@ declare module "express-session" {
 }
 
 export async function registerRoutes(httpServer: Server, app: Express): Promise<Server> {
+  // Cadu (suporte) — proxy same-origin para o backend da Karina
+  registerCaduProxy(app);
+
   const sessionSecret = process.env.SESSION_SECRET;
   if (!sessionSecret) {
     throw new Error("SESSION_SECRET must be set.");
@@ -532,13 +536,15 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     stripeCancelAtPeriodEnd?: boolean | null;
     manualAccessUntil?: unknown;
     billingMethod?: string | null;
+    lifecycleStage?: string | null;
   }, normalizedStatus: OrgStatus) => {
+    if (org.lifecycleStage === "vitalicio") return "vitalicio";
     if (normalizedStatus === "inactive") return "inactive";
     if (normalizedStatus === "restricted") return "restricted";
     if (org.stripeCancelAtPeriodEnd) return "cancel_scheduled";
     if (org.stripeSubscriptionStatus === "trialing") return "trialing";
     if (isStripePaymentIssueStatus(org.stripeSubscriptionStatus)) return "grace_period";
-    if (!org.stripeSubscriptionStatus && org.manualAccessUntil) return org.billingMethod === "manual_boleto" ? "manual_boleto" : "manual_access";
+    if (!org.stripeSubscriptionStatus && org.manualAccessUntil) return "manual_access";
     return "active";
   };
   const isStripePaymentIssueStatus = (status?: string | null) =>
@@ -769,17 +775,16 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     }
     return parsed;
   };
-  const BILLING_METHOD_VALUES = ["stripe", "manual_boleto"] as const;
+  const BILLING_METHOD_VALUES = ["stripe"] as const;
   type BillingMethod = typeof BILLING_METHOD_VALUES[number];
   const parseBillingMethodInput = (value: unknown): BillingMethod | undefined => {
     if (value === undefined) return undefined;
     if (value === null || value === "") return "stripe";
     if (typeof value !== "string") throw new Error("Forma de cobrança inválida.");
     const normalized = value.trim().toLowerCase();
-    if (!BILLING_METHOD_VALUES.includes(normalized as BillingMethod)) {
-      throw new Error("Forma de cobrança inválida.");
-    }
-    return normalized as BillingMethod;
+    // Legacy "manual_boleto" is coerced to Stripe (cartão/boleto no checkout).
+    if (normalized === "manual_boleto" || normalized === "stripe") return "stripe";
+    throw new Error("Forma de cobrança inválida. Use Stripe (cartão ou boleto).");
   };
   const parseNullableBoundedInteger = (
     value: unknown,
@@ -812,11 +817,15 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     { pattern: /^\/api\/medications(?:\/|$)/, route: "/prontuario" },
     { pattern: /^\/api\/pharmacy(?:\/|$)/, route: "/farmacia" },
     { pattern: /^\/api\/staff(?:\/|$)/, route: "/staff" },
+    { pattern: /^\/api\/staff-documents(?:\/|$)/, route: "/staff" },
+    { pattern: /^\/api\/approved-processes(?:\/|$)/, route: "/processos" },
+    { pattern: /^\/api\/agenda-reminders(?:\/|$)/, route: "/agenda" },
     { pattern: /^\/api\/shift-assignments(?:\/|$)/, route: "/escalas" },
     { pattern: /^\/api\/time-clock(?:\/|$)/, route: "/ponto-eletronico" },
     { pattern: /^\/api\/contracts(?:\/|$)/, route: "/financeiro" },
     { pattern: /^\/api\/monthly-fees(?:\/|$)/, route: "/financeiro" },
     { pattern: /^\/api\/accounts-payable(?:\/|$)/, route: "/financeiro" },
+    { pattern: /^\/api\/service-plans(?:\/|$)/, route: "/planos" },
     { pattern: /^\/api\/crm(?:\/|$)/, route: "/crm" },
     { pattern: /^\/api\/occurrences(?:\/|$)/, route: "/prontuario" },
     { pattern: /^\/api\/family(?:\/|$)/, route: "/prontuario" },
@@ -1622,6 +1631,70 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     res.json(req.session.user);
   });
 
+  app.patch("/api/auth/profile", requireAuth, async (req, res, next) => {
+    try {
+      const sessionUser = req.session.user;
+      if (!sessionUser?.id) return res.status(401).json({ message: "Não autenticado." });
+      const input = z.object({
+        name: z.string().trim().min(2, "Informe um nome válido."),
+      }).parse(req.body);
+
+      const updated = await storage.updateUser(sessionUser.id, { name: input.name });
+      req.session.user = {
+        ...sessionUser,
+        name: updated.name,
+        username: updated.username,
+      };
+      await logAudit(req, {
+        action: "profile_update",
+        entityType: "user",
+        entityId: updated.id,
+        organizationId: sessionUser.organizationId ?? null,
+        message: `${updated.name} atualizou o perfil.`,
+      });
+      res.json({ user: req.session.user });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: error.errors[0]?.message || "Dados inválidos." });
+      }
+      next(error);
+    }
+  });
+
+  app.post("/api/auth/change-password", requireAuth, async (req, res, next) => {
+    try {
+      const sessionUser = req.session.user;
+      if (!sessionUser?.id) return res.status(401).json({ message: "Não autenticado." });
+      const input = z.object({
+        currentPassword: z.string().min(1, "Informe a senha atual."),
+        newPassword: z.string().min(6, "A nova senha deve ter pelo menos 6 caracteres."),
+      }).parse(req.body);
+
+      const currentUser = await storage.getUserById(sessionUser.id);
+      if (!currentUser) return res.status(404).json({ message: "Usuário não encontrado." });
+
+      const passwordCheck = verifyPassword(input.currentPassword, currentUser.password);
+      if (!passwordCheck.valid) {
+        return res.status(401).json({ message: "Senha atual incorreta." });
+      }
+
+      await storage.updateUser(currentUser.id, { password: input.newPassword });
+      await logAudit(req, {
+        action: "password_change",
+        entityType: "user",
+        entityId: currentUser.id,
+        organizationId: sessionUser.organizationId ?? null,
+        message: `${currentUser.name} alterou a senha.`,
+      });
+      res.json({ message: "Senha alterada com sucesso." });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: error.errors[0]?.message || "Dados inválidos." });
+      }
+      next(error);
+    }
+  });
+
   const PASSWORD_RESET_TTL_MINUTES = 60;
   const hashPasswordResetToken = (token: string) =>
     createHash("sha256").update(token).digest("hex");
@@ -1757,6 +1830,52 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       publishableKey,
       publishableKeyConfigured: Boolean(publishableKey),
     });
+  });
+
+  /** Status de assinatura/trial para a Karina (cadência pós-trial). */
+  app.get("/api/public/karina/org-status", async (req, res) => {
+    const expected = process.env.KARINA_INTERNAL_KEY?.trim();
+    const provided = String(req.headers["x-karina-internal-key"] || "").trim();
+    if (!expected || provided !== expected) {
+      return res.status(401).json({ message: "Unauthorized" });
+    }
+
+    const digits = String(req.query.cnpj || "").replace(/\D/g, "");
+    if (digits.length !== 14) {
+      return res.status(400).json({ message: "CNPJ inválido" });
+    }
+
+    try {
+      const organization = await storage.getOrganizationByCnpj(digits);
+      if (!organization) {
+        return res.json({
+          found: false,
+          subscribed: false,
+          trialActive: false,
+          stripeSubscriptionStatus: null,
+          lifecycleStage: null,
+        });
+      }
+
+      const stripeStatus = (organization.stripeSubscriptionStatus || "").toLowerCase();
+      const subscribed = stripeStatus === "active" || stripeStatus === "past_due";
+      const manualUntil = organization.manualAccessUntil
+        ? new Date(organization.manualAccessUntil).getTime()
+        : NaN;
+      const trialActive =
+        !subscribed && Number.isFinite(manualUntil) && manualUntil > Date.now();
+
+      return res.json({
+        found: true,
+        subscribed,
+        trialActive,
+        stripeSubscriptionStatus: organization.stripeSubscriptionStatus ?? null,
+        lifecycleStage: organization.lifecycleStage ?? null,
+      });
+    } catch (error) {
+      console.error("[karina/org-status]", error);
+      return res.status(500).json({ message: "Falha ao consultar status" });
+    }
   });
 
   app.get("/api/audit-logs", requireAuth, async (req, res) => {
@@ -1986,6 +2105,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       subscriptionUpdatedAt: organization.subscriptionUpdatedAt ?? null,
       manualAccessUntil: organization.manualAccessUntil ?? null,
       billingMethod: organization.billingMethod ?? "stripe",
+      lifecycleStage: organization.lifecycleStage ?? null,
       manualBillingDueDay: organization.manualBillingDueDay ?? null,
       paymentGraceDays,
       paymentGraceEndsAt,
@@ -3186,9 +3306,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       .max(60)
       .regex(/^[a-zA-Z0-9._-]+$/, "Use apenas letras, números, ponto, hífen ou underline no usuário."),
     password: z.string().min(8, "A senha deve ter pelo menos 8 caracteres.").max(128),
-    paymentMethod: z.enum(["stripe", "manual_boleto"], {
-      errorMap: () => ({ message: "Escolha Stripe (cartão/boleto) ou boleto manual para o pagamento após o teste." }),
-    }),
+    paymentMethod: z.enum(["stripe"]).default("stripe").optional(),
   });
 
   app.post("/api/public/signup", publicSignupRateLimiter, async (req, res) => {
@@ -3210,10 +3328,8 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       const trialEndsAt = new Date();
       trialEndsAt.setHours(23, 59, 59, 999);
       trialEndsAt.setDate(trialEndsAt.getDate() + trialDays);
-      const billingMethod = input.paymentMethod;
-      const manualBillingDueDay = billingMethod === "manual_boleto"
-        ? Math.min(Math.max(new Date().getDate(), 1), 28)
-        : null;
+      const billingMethod = "stripe" as const;
+      const manualBillingDueDay = null;
 
       const organization = await storage.createOrganization({
         name: input.organizationName,
@@ -3256,7 +3372,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       await storage.createCommercialActivity({
         organizationId: organization.id,
         type: "system",
-        body: `Signup self-service (${billingMethod === "manual_boleto" ? "boleto manual" : "Stripe"}). Trial até ${trialEndsAt.toLocaleDateString("pt-BR")}.`,
+        body: `Signup self-service (Stripe cartão/boleto). Trial até ${trialEndsAt.toLocaleDateString("pt-BR")}.`,
         actorUserId: user.id,
       });
       const checkIn = new Date();
@@ -3293,7 +3409,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         entityType: "organization",
         entityId: organization.id,
         organizationId: organization.id,
-        message: `${organization.name} iniciou teste grátis self-service (${billingMethod === "manual_boleto" ? "boleto manual" : "Stripe cartão/boleto"}).`,
+        message: `${organization.name} iniciou teste grátis self-service (Stripe cartão/boleto).`,
         metadata: {
           adminUserId: user.id,
           paymentMethod: billingMethod,
@@ -5030,6 +5146,266 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       const orgId = getOrgId(req);
       await storage.deleteStaff(orgId, Number(req.params.id));
       res.status(204).send();
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // ===== STAFF DOCUMENTS =====
+  const staffDocumentInputSchema = z.object({
+    title: z.string().trim().min(2, "Titulo obrigatorio.").max(160),
+    subtitle: z.string().trim().max(240).optional().nullable(),
+    category: z.string().trim().max(80).optional().nullable(),
+    fileName: z.string().trim().min(1, "Arquivo obrigatorio.").max(260),
+    fileType: z.string().trim().max(120).optional().nullable(),
+    fileSize: z.coerce.number().int().min(1).max(15 * 1024 * 1024, "Arquivo maior que 15MB.").optional().nullable(),
+    fileData: z.string().max(22_000_000, "Arquivo maior que 15MB.").refine((value) => value.startsWith("data:"), "Arquivo inválido."),
+  });
+
+  app.get("/api/staff/:staffId/documents", requireAuth, requireRole(...STAFF_MGMT_ROLES), async (req, res) => {
+    const orgId = getOrgId(req);
+    const staffId = Number(req.params.staffId);
+    const member = await storage.getStaffMember(orgId, staffId);
+    if (!member) return res.status(404).json({ message: "Colaborador não encontrado." });
+    res.json(await storage.getStaffDocuments(orgId, staffId));
+  });
+
+  app.post("/api/staff/:staffId/documents", requireAuth, requireRole(...STAFF_MGMT_ROLES), async (req, res) => {
+    try {
+      const orgId = getOrgId(req);
+      const staffId = Number(req.params.staffId);
+      const member = await storage.getStaffMember(orgId, staffId);
+      if (!member) return res.status(404).json({ message: "Colaborador não encontrado." });
+
+      const input = staffDocumentInputSchema.parse(req.body);
+      const document = await storage.createStaffDocument({
+        organizationId: orgId,
+        staffId,
+        title: input.title,
+        subtitle: input.subtitle?.trim() || null,
+        category: input.category?.trim() || "contrato",
+        fileName: input.fileName,
+        fileType: input.fileType?.trim() || null,
+        fileSize: input.fileSize ?? null,
+        fileData: input.fileData,
+        createdByUserId: req.session.user?.id ?? null,
+      });
+      res.status(201).json(document);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: error.errors[0]?.message || "Documento inválido." });
+      }
+      res.status(400).json({
+        message: error instanceof Error ? error.message : "Erro ao salvar documento.",
+      });
+    }
+  });
+
+  app.delete("/api/staff-documents/:id", requireAuth, requireRole(...STAFF_MGMT_ROLES), async (req, res) => {
+    const orgId = getOrgId(req);
+    await storage.deleteStaffDocument(orgId, Number(req.params.id));
+    res.status(204).send();
+  });
+
+  // ===== APPROVED PROCESSES (processos seletivos aprovados) =====
+  const PROCESS_ROLES = ["admin", "recepcionista", "administrativo"];
+
+  app.get("/api/approved-processes", requireAuth, requireRole(...PROCESS_ROLES), async (req, res, next) => {
+    try {
+      const orgId = getOrgId(req);
+      res.json(await storage.listApprovedProcesses(orgId));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/approved-processes", requireAuth, requireRole(...PROCESS_ROLES), async (req, res, next) => {
+    try {
+      const orgId = getOrgId(req);
+      const candidateName = String(req.body?.candidateName ?? "").trim();
+      if (candidateName.length < 2) return res.status(400).json({ message: "Nome do candidato obrigatório." });
+      const created = await storage.createApprovedProcess({
+        organizationId: orgId,
+        candidateName,
+        phone: typeof req.body?.phone === "string" ? req.body.phone.trim() || null : null,
+        email: typeof req.body?.email === "string" ? req.body.email.trim() || null : null,
+        formation: typeof req.body?.formation === "string" ? req.body.formation.trim() || null : null,
+        uniformSize: typeof req.body?.uniformSize === "string" ? req.body.uniformSize.trim() || null : null,
+        notes: typeof req.body?.notes === "string" ? req.body.notes.trim() || null : null,
+        status: "aprovado",
+      });
+      res.status(201).json(created);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.put("/api/approved-processes/:id", requireAuth, requireRole(...PROCESS_ROLES), async (req, res, next) => {
+    try {
+      const orgId = getOrgId(req);
+      const updates: Record<string, unknown> = {};
+      for (const key of ["candidateName", "phone", "email", "formation", "uniformSize", "notes", "status"] as const) {
+        if (req.body?.[key] !== undefined) {
+          updates[key] =
+            typeof req.body[key] === "string" ? (req.body[key].trim() || null) : req.body[key];
+        }
+      }
+      if (typeof updates.candidateName === "string" && updates.candidateName.length < 2) {
+        return res.status(400).json({ message: "Nome do candidato obrigatório." });
+      }
+      const updated = await storage.updateApprovedProcess(orgId, Number(req.params.id), updates as any);
+      if (!updated) return res.status(404).json({ message: "Processo não encontrado." });
+      res.json(updated);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/approved-processes/:id/convert-to-staff", requireAuth, requireRole(...PROCESS_ROLES), async (req, res, next) => {
+    try {
+      const orgId = getOrgId(req);
+      const approvedProcess = await storage.getApprovedProcess(orgId, Number(req.params.id));
+      if (!approvedProcess) return res.status(404).json({ message: "Processo não encontrado." });
+      const workforceStatus = req.body?.workforceStatus === "contratado" ? "contratado" : "reserva";
+      const staffMember = await storage.createStaff({
+        organizationId: orgId,
+        name: approvedProcess.candidateName,
+        role: "cuidador",
+        shift: "flexivel",
+        phone: approvedProcess.phone,
+        email: approvedProcess.email,
+        formation: approvedProcess.formation,
+        uniformSize: approvedProcess.uniformSize,
+        workforceStatus,
+        active: true,
+        employmentType: "clt",
+      } as any);
+      const updated = await storage.updateApprovedProcess(orgId, approvedProcess.id, {
+        status: "convertido",
+        convertedStaffId: staffMember.id,
+      } as any);
+      res.json({ process: updated, staff: staffMember });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.delete("/api/approved-processes/:id", requireAuth, requireRole(...PROCESS_ROLES), async (req, res, next) => {
+    try {
+      const orgId = getOrgId(req);
+      await storage.deleteApprovedProcess(orgId, Number(req.params.id));
+      res.status(204).end();
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // ===== AGENDA REMINDERS =====
+  const AGENDA_ROLES = ["admin", "recepcionista", "administrativo"];
+
+  app.get("/api/agenda-reminders", requireAuth, requireRole(...AGENDA_ROLES), async (req, res, next) => {
+    try {
+      const orgId = getOrgId(req);
+      res.json(await storage.listAgendaReminders(orgId));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/agenda-reminders", requireAuth, requireRole(...AGENDA_ROLES), async (req, res, next) => {
+    try {
+      const orgId = getOrgId(req);
+      const sessionUser = req.session.user;
+      const title = String(req.body?.title ?? "").trim();
+      if (title.length < 2) return res.status(400).json({ message: "Título obrigatório." });
+      const dueAt = new Date(req.body?.dueAt);
+      if (Number.isNaN(dueAt.getTime())) return res.status(400).json({ message: "Data/hora inválida." });
+      const notifyAt = req.body?.notifyAt ? new Date(req.body.notifyAt) : dueAt;
+      const created = await storage.createAgendaReminder({
+        organizationId: orgId,
+        title,
+        description: typeof req.body?.description === "string" ? req.body.description.trim() || null : null,
+        category: typeof req.body?.category === "string" && req.body.category.trim() ? req.body.category.trim() : "geral",
+        dueAt,
+        notifyAt: Number.isNaN(notifyAt.getTime()) ? dueAt : notifyAt,
+        status: "pending",
+        assignedStaffId: req.body?.assignedStaffId ? Number(req.body.assignedStaffId) : null,
+        relatedResidentId: req.body?.relatedResidentId ? Number(req.body.relatedResidentId) : null,
+        createdByUserId: sessionUser?.id ?? null,
+      });
+
+      // Notificação imediata se o lembrete já está no horizonte de 7 dias
+      const horizonMs = 7 * 24 * 60 * 60 * 1000;
+      if (dueAt.getTime() - Date.now() <= horizonMs) {
+        try {
+          await storage.createNotification({
+            organizationId: orgId,
+            type: NOTIFICATION_TYPES.agendaReminder,
+            sourceModule: "agenda",
+            title: `Lembrete: ${title}`,
+            message: created.description || `Compromisso em ${dueAt.toLocaleString("pt-BR")}`,
+            actionUrl: "/agenda",
+            userId: sessionUser?.id ?? null,
+          } as any);
+        } catch {
+          // notificação é best-effort
+        }
+      }
+
+      res.status(201).json(created);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.put("/api/agenda-reminders/:id", requireAuth, requireRole(...AGENDA_ROLES), async (req, res, next) => {
+    try {
+      const orgId = getOrgId(req);
+      const updates: Record<string, unknown> = {};
+      if (typeof req.body?.title === "string") {
+        const title = req.body.title.trim();
+        if (title.length < 2) return res.status(400).json({ message: "Título obrigatório." });
+        updates.title = title;
+      }
+      if (req.body?.description !== undefined) {
+        updates.description =
+          typeof req.body.description === "string" && req.body.description.trim()
+            ? req.body.description.trim()
+            : null;
+      }
+      if (typeof req.body?.category === "string") updates.category = req.body.category.trim() || "geral";
+      if (req.body?.dueAt) {
+        const dueAt = new Date(req.body.dueAt);
+        if (Number.isNaN(dueAt.getTime())) return res.status(400).json({ message: "Data/hora inválida." });
+        updates.dueAt = dueAt;
+      }
+      if (req.body?.notifyAt) {
+        const notifyAt = new Date(req.body.notifyAt);
+        if (!Number.isNaN(notifyAt.getTime())) updates.notifyAt = notifyAt;
+      }
+      if (req.body?.status === "done" || req.body?.status === "cancelled" || req.body?.status === "pending") {
+        updates.status = req.body.status;
+        if (req.body.status === "done") updates.completedAt = new Date();
+      }
+      if (req.body?.assignedStaffId !== undefined) {
+        updates.assignedStaffId = req.body.assignedStaffId ? Number(req.body.assignedStaffId) : null;
+      }
+      if (req.body?.relatedResidentId !== undefined) {
+        updates.relatedResidentId = req.body.relatedResidentId ? Number(req.body.relatedResidentId) : null;
+      }
+      const updated = await storage.updateAgendaReminder(orgId, Number(req.params.id), updates as any);
+      if (!updated) return res.status(404).json({ message: "Lembrete não encontrado." });
+      res.json(updated);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.delete("/api/agenda-reminders/:id", requireAuth, requireRole(...AGENDA_ROLES), async (req, res, next) => {
+    try {
+      const orgId = getOrgId(req);
+      await storage.deleteAgendaReminder(orgId, Number(req.params.id));
+      res.status(204).end();
     } catch (error) {
       next(error);
     }
@@ -7197,67 +7573,35 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       cepAddress.cep,
     ].filter((part) => typeof part === "string" && part.trim().length > 0).join(" - ");
   };
-  const geocodeTimeClockAddress = async (input: z.infer<typeof timeClockAddressInputSchema>) => {
-    const cepAddress = input.cep ? await lookupCepAddress(input.cep) : null;
-    const number = input.number?.trim();
-    const typedAddress = input.address?.trim();
-    const cepStreet = cepAddress?.logradouro?.trim();
-    const addressLine = cepStreet
-      ? `${cepStreet}${number ? `, ${number}` : ""}`
-      : [typedAddress, number].filter(Boolean).join(", ");
-    const cityState = [
-      cepAddress?.bairro,
-      cepAddress?.localidade,
-      cepAddress?.uf,
-    ].filter(Boolean).join(" - ");
-    const fullAddress = cepAddress
-      ? formatTimeClockCepAddress(cepAddress, number)
-      : [
-        addressLine,
-        cityState,
-        input.cep,
-      ].filter((part) => typeof part === "string" && part.trim().length > 0).join(" - ");
-    const query = [
-      addressLine || typedAddress,
-      cepAddress?.bairro,
-      cepAddress?.localidade,
-      cepAddress?.uf,
-      "Brasil",
-    ].filter((part) => typeof part === "string" && part.trim().length > 0).join(", ");
-    const cepLatitude = cepAddress?.latitude ?? null;
-    const cepLongitude = cepAddress?.longitude ?? null;
-    const cepLocationResult = Number.isFinite(cepLatitude) && Number.isFinite(cepLongitude)
-      ? {
-        latitude: Number(cepLatitude),
-        longitude: Number(cepLongitude),
-        name: cepStreet || typedAddress || fullAddress || null,
-        address: fullAddress || null,
-        displayName: fullAddress || null,
-      }
-      : null;
-    const params = new URLSearchParams({
-      format: "jsonv2",
-      addressdetails: "1",
-      limit: "1",
-      countrycodes: "br",
-      q: query,
-    });
-    const results = await fetchJsonWithTimeout<Array<{
-      lat: string;
-      lon?: string;
-      name?: string;
-      display_name?: string;
-      address?: Record<string, string | undefined>;
-    }>>(`https://nominatim.openstreetmap.org/search?${params.toString()}`, {
-      headers: {
-        Accept: "application/json",
-        "User-Agent": "EasyCare/1.0 address-geocoding",
+  type NominatimSearchHit = {
+    lat: string;
+    lon?: string;
+    name?: string;
+    display_name?: string;
+    address?: Record<string, string | undefined>;
+  };
+  const searchNominatim = async (params: URLSearchParams) => {
+    params.set("format", "jsonv2");
+    params.set("addressdetails", "1");
+    params.set("limit", "1");
+    params.set("countrycodes", "br");
+    return fetchJsonWithTimeout<NominatimSearchHit[]>(
+      `https://nominatim.openstreetmap.org/search?${params.toString()}`,
+      {
+        headers: {
+          Accept: "application/json",
+          "User-Agent": "EasyCare/1.0 address-geocoding",
+        },
       },
-    });
-    const first = results?.[0];
-    const latitude = first?.lat ? Number(first.lat) : NaN;
-    const longitude = first?.lon ? Number(first.lon) : NaN;
-    if (!first || !Number.isFinite(latitude) || !Number.isFinite(longitude)) return cepLocationResult;
+    );
+  };
+  const mapNominatimHit = (
+    first: NominatimSearchHit,
+    fallback: { name?: string | null; address?: string | null },
+  ) => {
+    const latitude = first.lat ? Number(first.lat) : NaN;
+    const longitude = first.lon ? Number(first.lon) : NaN;
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
 
     const foundAddress = first.address ?? {};
     const foundCity = foundAddress.city || foundAddress.town || foundAddress.village || foundAddress.municipality;
@@ -7278,13 +7622,93 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       foundStreet,
       foundAddress.suburb,
     ].find((value) => typeof value === "string" && value.trim().length > 0)?.trim();
+
     return {
       latitude,
       longitude,
-      name: name || addressLine || displayName.split(",")[0]?.trim() || null,
-      address: resolvedAddress || fullAddress || displayName || null,
+      name: name || fallback.name || displayName.split(",")[0]?.trim() || null,
+      address: resolvedAddress || fallback.address || displayName || null,
       displayName: displayName || null,
     };
+  };
+  const geocodeTimeClockAddress = async (
+    input: z.infer<typeof timeClockAddressInputSchema>,
+    preloadedCepAddress?: Awaited<ReturnType<typeof lookupCepAddress>>,
+  ) => {
+    const cepAddress = preloadedCepAddress ?? (input.cep ? await lookupCepAddress(input.cep) : null);
+    const number = input.number?.trim();
+    const typedAddress = input.address?.trim();
+    const cepStreet = cepAddress?.logradouro?.trim();
+    const addressLine = cepStreet
+      ? `${cepStreet}${number ? `, ${number}` : ""}`
+      : [typedAddress, number].filter(Boolean).join(", ");
+    const fullAddress = cepAddress
+      ? formatTimeClockCepAddress(cepAddress, number)
+      : [
+        addressLine,
+        typedAddress,
+        input.cep,
+      ].filter((part) => typeof part === "string" && part.trim().length > 0).join(" - ");
+    const freeFormQuery = [
+      addressLine || typedAddress,
+      cepAddress?.bairro,
+      cepAddress?.localidade,
+      cepAddress?.uf,
+      "Brasil",
+    ].filter((part) => typeof part === "string" && part.trim().length > 0).join(", ");
+
+    // Prefer Nominatim (mesmo caminho do botão "Localizar pelo endereço").
+    // Coordenadas de API de CEP costumam ser aproximadas/centroide e divergem do endereço.
+    let attemptedNominatim = false;
+    if (cepStreet && (cepAddress?.localidade || cepAddress?.uf)) {
+      const structuredParams = new URLSearchParams();
+      structuredParams.set("street", number ? `${number} ${cepStreet}` : cepStreet);
+      if (cepAddress?.localidade) structuredParams.set("city", cepAddress.localidade);
+      if (cepAddress?.uf) structuredParams.set("state", cepAddress.uf);
+      if (cepAddress?.cep || input.cep) {
+        structuredParams.set("postalcode", String(cepAddress?.cep || input.cep || "").replace(/\D/g, ""));
+      }
+      structuredParams.set("country", "Brasil");
+      attemptedNominatim = true;
+      const structuredResults = await searchNominatim(structuredParams);
+      const structuredHit = structuredResults?.[0]
+        ? mapNominatimHit(structuredResults[0], {
+          name: cepStreet || typedAddress || fullAddress,
+          address: fullAddress,
+        })
+        : null;
+      if (structuredHit) return structuredHit;
+    }
+
+    if (freeFormQuery) {
+      // Nominatim pede ~1 req/s; evita 429 entre structured e free-form.
+      if (attemptedNominatim) {
+        await new Promise((resolve) => setTimeout(resolve, 1100));
+      }
+      const freeFormParams = new URLSearchParams({ q: freeFormQuery });
+      const freeFormResults = await searchNominatim(freeFormParams);
+      const freeFormHit = freeFormResults?.[0]
+        ? mapNominatimHit(freeFormResults[0], {
+          name: addressLine || typedAddress || fullAddress,
+          address: fullAddress,
+        })
+        : null;
+      if (freeFormHit) return freeFormHit;
+    }
+
+    const cepLatitude = cepAddress?.latitude ?? null;
+    const cepLongitude = cepAddress?.longitude ?? null;
+    if (Number.isFinite(cepLatitude) && Number.isFinite(cepLongitude)) {
+      return {
+        latitude: Number(cepLatitude),
+        longitude: Number(cepLongitude),
+        name: cepStreet || typedAddress || fullAddress || null,
+        address: fullAddress || null,
+        displayName: fullAddress || null,
+      };
+    }
+
+    return null;
   };
 
   app.get("/api/time-clock/lookup-cep", requireAuth, requireRole("admin"), async (req, res, next) => {
@@ -7296,15 +7720,24 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       const number = typeof req.query.number === "string" ? req.query.number : "";
       const result = await lookupCepAddress(cep);
       if (!result) return res.status(404).json({ message: "CEP não encontrado." });
+      const address = formatTimeClockCepAddress(result, number);
+      const geocoded = await geocodeTimeClockAddress(
+        {
+          cep: result.cep ?? cep.replace(/\D/g, ""),
+          number: number || null,
+          address,
+        },
+        result,
+      );
       res.json({
         cep: result.cep ?? cep.replace(/\D/g, ""),
         street: result.logradouro || null,
         district: result.bairro || null,
         city: result.localidade || null,
         state: result.uf || null,
-        latitude: result.latitude ?? null,
-        longitude: result.longitude ?? null,
-        address: formatTimeClockCepAddress(result, number),
+        latitude: geocoded?.latitude ?? null,
+        longitude: geocoded?.longitude ?? null,
+        address: geocoded?.address || address,
       });
     } catch (error) {
       next(error);
@@ -8109,6 +8542,121 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       if (error instanceof Error) {
         return res.status(400).json({ message: error.message });
       }
+      next(error);
+    }
+  });
+
+  // ===== SERVICE PLANS (catálogo da organização) =====
+  const slugifyPlanCode = (value: string) =>
+    value
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "_")
+      .replace(/^_+|_+$/g, "")
+      .slice(0, 48) || "plano";
+
+  app.get("/api/service-plans", requireAuth, requireRole(...FINANCIAL_ROLES), async (req, res, next) => {
+    try {
+      const orgId = getOrgId(req);
+      res.json(await storage.ensureDefaultServicePlans(orgId));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/service-plans", requireAuth, requireRole(...FINANCIAL_ROLES), async (req, res, next) => {
+    try {
+      const orgId = getOrgId(req);
+      const name = String(req.body?.name ?? "").trim();
+      if (name.length < 2) return res.status(400).json({ message: "Nome do plano obrigatório." });
+      const codeRaw = typeof req.body?.code === "string" && req.body.code.trim()
+        ? req.body.code.trim()
+        : name;
+      const code = slugifyPlanCode(codeRaw);
+      const baseValueRaw = req.body?.baseValue;
+      const baseValue =
+        baseValueRaw === null || baseValueRaw === undefined || baseValueRaw === ""
+          ? null
+          : Number(baseValueRaw);
+      if (baseValue != null && (!Number.isFinite(baseValue) || baseValue < 0)) {
+        return res.status(400).json({ message: "Valor do plano inválido." });
+      }
+      const existing = await storage.listServicePlans(orgId);
+      if (existing.some((p) => p.code === code)) {
+        return res.status(400).json({ message: "Já existe um plano com este código/nome." });
+      }
+      const created = await storage.createServicePlan({
+        organizationId: orgId,
+        code,
+        name,
+        description: typeof req.body?.description === "string" ? req.body.description.trim() || null : null,
+        hoursLabel: typeof req.body?.hoursLabel === "string" ? req.body.hoursLabel.trim() || null : null,
+        recurrence: req.body?.recurrence === "avulso" ? "avulso" : "recorrente",
+        baseValue,
+        active: req.body?.active === false ? false : true,
+        sortOrder: Number.isFinite(Number(req.body?.sortOrder)) ? Number(req.body.sortOrder) : existing.length,
+      });
+      res.status(201).json(created);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.put("/api/service-plans/:id", requireAuth, requireRole(...FINANCIAL_ROLES), async (req, res, next) => {
+    try {
+      const orgId = getOrgId(req);
+      const updates: Record<string, unknown> = {};
+      if (typeof req.body?.name === "string") {
+        const name = req.body.name.trim();
+        if (name.length < 2) return res.status(400).json({ message: "Nome do plano obrigatório." });
+        updates.name = name;
+      }
+      if (typeof req.body?.code === "string" && req.body.code.trim()) {
+        updates.code = slugifyPlanCode(req.body.code.trim());
+      }
+      if (req.body?.description !== undefined) {
+        updates.description =
+          typeof req.body.description === "string" && req.body.description.trim()
+            ? req.body.description.trim()
+            : null;
+      }
+      if (req.body?.hoursLabel !== undefined) {
+        updates.hoursLabel =
+          typeof req.body.hoursLabel === "string" && req.body.hoursLabel.trim()
+            ? req.body.hoursLabel.trim()
+            : null;
+      }
+      if (req.body?.recurrence !== undefined) {
+        updates.recurrence = req.body.recurrence === "avulso" ? "avulso" : "recorrente";
+      }
+      if (req.body?.baseValue !== undefined) {
+        if (req.body.baseValue === null || req.body.baseValue === "") {
+          updates.baseValue = null;
+        } else {
+          const baseValue = Number(req.body.baseValue);
+          if (!Number.isFinite(baseValue) || baseValue < 0) {
+            return res.status(400).json({ message: "Valor do plano inválido." });
+          }
+          updates.baseValue = baseValue;
+        }
+      }
+      if (req.body?.active !== undefined) updates.active = !(req.body.active === false || req.body.active === "false");
+      if (req.body?.sortOrder !== undefined) updates.sortOrder = Number(req.body.sortOrder) || 0;
+      const updated = await storage.updateServicePlan(orgId, Number(req.params.id), updates as any);
+      if (!updated) return res.status(404).json({ message: "Plano não encontrado." });
+      res.json(updated);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.delete("/api/service-plans/:id", requireAuth, requireRole(...FINANCIAL_ROLES), async (req, res, next) => {
+    try {
+      const orgId = getOrgId(req);
+      await storage.deleteServicePlan(orgId, Number(req.params.id));
+      res.status(204).end();
+    } catch (error) {
       next(error);
     }
   });

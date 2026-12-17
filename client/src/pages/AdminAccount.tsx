@@ -8,6 +8,7 @@ import {
   LIFECYCLE_LABELS,
   LIFECYCLE_STAGES,
   formatCentsBRL,
+  isVitalicio,
   parseTags,
   resolveOrgStatus,
   type LifecycleStage,
@@ -296,12 +297,10 @@ export default function AdminAccount() {
         headers: { "Content-Type": "application/json" },
         credentials: "include",
         body: JSON.stringify({
-          billingMethod: billingForm.billingMethod,
-          manualBillingDueDay: billingForm.manualBillingDueDay
-            ? Number(billingForm.manualBillingDueDay)
-            : null,
+          billingMethod: "stripe",
+          manualBillingDueDay: null,
           paymentGraceDays: Number(billingForm.paymentGraceDays) || 10,
-          customPlanEnabled: billingForm.billingMethod === "stripe" && billingForm.customPlanEnabled,
+          customPlanEnabled: billingForm.customPlanEnabled,
           customPlanLabel: billingForm.customPlanLabel || null,
           customPlanAmountCents: amountCents,
           customPlanInterval: billingForm.customPlanInterval,
@@ -309,7 +308,9 @@ export default function AdminAccount() {
           customPlanPatientLimit: billingForm.customPlanPatientLimit
             ? Number(billingForm.customPlanPatientLimit)
             : null,
-          lifecycleStage: billingForm.customPlanEnabled ? "special" : undefined,
+          lifecycleStage: billingForm.customPlanEnabled
+            ? "special"
+            : (isVitalicio(org) ? "vitalicio" : undefined),
         }),
       });
       if (!res.ok) throw new Error((await res.json()).message || "Erro ao salvar cobrança");
@@ -332,9 +333,9 @@ export default function AdminAccount() {
         body: JSON.stringify({
           days: Number(releaseForm.days) || 30,
           reason: releaseForm.reason,
-          markBoletoPaid: releaseForm.markBoletoPaid,
-          amountCents: amountReais ? Math.round(Number(amountReais) * 100) : null,
-          billingMethod: releaseForm.markBoletoPaid ? "manual_boleto" : undefined,
+          markBoletoPaid: false,
+          amountCents: null,
+          billingMethod: "stripe",
         }),
       });
       if (!res.ok) throw new Error((await res.json()).message || "Erro ao liberar");
@@ -649,7 +650,11 @@ export default function AdminAccount() {
                   {org.name}
                 </h1>
                 <Badge variant="outline">{LIFECYCLE_LABELS[org.lifecycleStage as LifecycleStage] || org.lifecycleStage || "—"}</Badge>
-                <Badge variant="outline">{orgStatus}</Badge>
+                {isVitalicio(org) ? (
+                  <Badge className="border-teal-200 bg-teal-50 text-teal-800">Vitalício</Badge>
+                ) : (
+                  <Badge variant="outline">{orgStatus}</Badge>
+                )}
                 {org.customPlanEnabled && (
                   <Badge className="border-violet-200 bg-violet-100 text-violet-800">Acordo especial</Badge>
                 )}
@@ -791,20 +796,12 @@ export default function AdminAccount() {
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <Label>Forma</Label>
-                  <Select
-                    value={billingForm.billingMethod}
-                    onValueChange={(v) => setBillingForm({
-                      ...billingForm,
-                      billingMethod: v,
-                      customPlanEnabled: v === "stripe" ? billingForm.customPlanEnabled : false,
-                    })}
-                  >
-                    <SelectTrigger className="mt-1.5"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="stripe">Stripe (cartão ou boleto)</SelectItem>
-                      <SelectItem value="manual_boleto">Boleto manual</SelectItem>
-                    </SelectContent>
-                  </Select>
+                  <div className="mt-1.5 rounded-lg border border-border/70 bg-muted/30 px-3 py-2.5 text-sm">
+                    Stripe (cartão ou boleto)
+                  </div>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Único método. No checkout o cliente escolhe cartão ou boleto.
+                  </p>
                 </div>
                 <div>
                   <Label>Tolerância (dias)</Label>
@@ -812,15 +809,7 @@ export default function AdminAccount() {
                 </div>
               </div>
 
-              {billingForm.billingMethod === "manual_boleto" && (
-                <div>
-                  <Label>Dia do vencimento</Label>
-                  <Input className="mt-1.5 max-w-xs" type="number" min={1} max={31} value={billingForm.manualBillingDueDay} onChange={(e) => setBillingForm({ ...billingForm, manualBillingDueDay: e.target.value })} />
-                </div>
-              )}
-
-              {billingForm.billingMethod === "stripe" && (
-                <div className="rounded-lg border p-4 space-y-3">
+              <div className="rounded-lg border p-4 space-y-3">
                   <div className="flex items-center justify-between gap-3">
                     <div>
                       <p className="font-medium text-sm">Tipo de plano Stripe</p>
@@ -884,8 +873,7 @@ export default function AdminAccount() {
                       )}
                     </div>
                   )}
-                </div>
-              )}
+              </div>
 
               <div className="text-sm text-muted-foreground space-y-1">
                 <p>Stripe: {org.stripeSubscriptionStatus || "sem assinatura"}</p>
@@ -904,24 +892,12 @@ export default function AdminAccount() {
           </Card>
 
           <Card>
-            <CardHeader><CardTitle className="text-base">Liberar acesso / confirmar boleto</CardTitle></CardHeader>
+            <CardHeader><CardTitle className="text-base">Liberar acesso temporário</CardTitle></CardHeader>
             <CardContent className="grid gap-3 sm:grid-cols-2">
               <div>
                 <Label>Dias</Label>
                 <Input className="mt-1.5" type="number" min={1} max={90} value={releaseForm.days} onChange={(e) => setReleaseForm({ ...releaseForm, days: e.target.value })} />
               </div>
-              <div className="flex items-end gap-2">
-                <div className="flex items-center gap-2 pb-2">
-                  <Switch checked={releaseForm.markBoletoPaid} onCheckedChange={(c) => setReleaseForm({ ...releaseForm, markBoletoPaid: c })} />
-                  <span className="text-sm">Marcar boleto do mês como pago</span>
-                </div>
-              </div>
-              {releaseForm.markBoletoPaid && (
-                <div>
-                  <Label>Valor pago (R$)</Label>
-                  <Input className="mt-1.5" value={releaseForm.amountReais} onChange={(e) => setReleaseForm({ ...releaseForm, amountReais: e.target.value })} />
-                </div>
-              )}
               <div className="sm:col-span-2">
                 <Label>Motivo *</Label>
                 <Textarea className="mt-1.5" rows={2} value={releaseForm.reason} onChange={(e) => setReleaseForm({ ...releaseForm, reason: e.target.value })} />
@@ -931,30 +907,6 @@ export default function AdminAccount() {
               </Button>
             </CardContent>
           </Card>
-
-          {billingForm.billingMethod === "manual_boleto" && (
-            <Card>
-              <CardHeader><CardTitle className="text-base">Ciclos de boleto</CardTitle></CardHeader>
-              <CardContent className="space-y-3">
-                <div className="grid gap-2 sm:grid-cols-4">
-                  <Input placeholder="YYYY-MM" value={cycleForm.periodYm} onChange={(e) => setCycleForm({ ...cycleForm, periodYm: e.target.value })} />
-                  <Input type="date" value={cycleForm.dueDate} onChange={(e) => setCycleForm({ ...cycleForm, dueDate: e.target.value })} />
-                  <Input placeholder="Valor R$" value={cycleForm.amountReais} onChange={(e) => setCycleForm({ ...cycleForm, amountReais: e.target.value })} />
-                  <Button onClick={() => saveCycle.mutate()} disabled={!cycleForm.periodYm || !cycleForm.dueDate}>Salvar ciclo</Button>
-                </div>
-                <div className="space-y-2">
-                  {(commercialQuery.data?.manualBillingCycles || []).map((c) => (
-                    <div key={c.id} className="flex items-center justify-between rounded-md border px-3 py-2 text-sm">
-                      <span>{c.periodYm} · {c.status} · {formatCentsBRL(c.amountCents) || "—"}</span>
-                      {c.status !== "paid" && (
-                        <Button size="sm" variant="outline" onClick={() => markCyclePaid.mutate(c.id)}>Marcar pago</Button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
-          )}
 
           <Card>
             <CardHeader><CardTitle className="text-base">Playbook churn</CardTitle></CardHeader>

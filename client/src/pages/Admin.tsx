@@ -11,6 +11,7 @@ import {
   isTrialEndingSoon as sharedTrialEnding,
   isBillingRisk as sharedBillingRisk,
   isWithoutPlan,
+  isVitalicio,
   daysUntilDate as sharedDaysUntil,
   DEFAULT_PAYMENT_GRACE_DAYS as SHARED_GRACE,
   formatCentsBRL,
@@ -165,7 +166,7 @@ function getOrgStatusBadge(status: OrgStatus) {
   return { label: "Inativa", className: "bg-neutral-100 text-neutral-600 border border-neutral-200" };
 }
 
-type SubscriptionFilter = "all" | "needs_action" | "trialing" | "trial_ending" | "billing_risk" | "manual_boleto" | "active" | "past_due" | "none" | "problem";
+type SubscriptionFilter = "all" | "needs_action" | "trialing" | "trial_ending" | "billing_risk" | "vitalicio" | "active" | "past_due" | "none" | "problem";
 
 interface OrganizationUsage {
   users: number;
@@ -589,8 +590,8 @@ function OrgCard({ org, onboarding }: { org: Organization; onboarding?: Organiza
           status: editOrgForm.status,
           manualAccessUntil: editOrgForm.manualAccessUntil || null,
           manualAccessReason: editOrgForm.manualAccessReason.trim() || null,
-          billingMethod: editOrgForm.billingMethod,
-          manualBillingDueDay: editOrgForm.manualBillingDueDay || null,
+          billingMethod: "stripe",
+          manualBillingDueDay: null,
           paymentGraceDays: editOrgForm.paymentGraceDays || DEFAULT_PAYMENT_GRACE_DAYS,
         }),
       });
@@ -723,10 +724,10 @@ function OrgCard({ org, onboarding }: { org: Organization; onboarding?: Organiza
     accessUntil.setDate(accessUntil.getDate() + 30);
     openEditOrganization({
       status: "active",
-      billingMethod: "manual_boleto",
+      billingMethod: "stripe",
       manualAccessUntil: toDateInputValue(accessUntil),
-      manualAccessReason: "Pagamento confirmado fora da Stripe.",
-      manualBillingDueDay: displayOrg.manualBillingDueDay ? String(displayOrg.manualBillingDueDay) : String(new Date().getDate()),
+      manualAccessReason: "Acesso liberado temporariamente fora do checkout Stripe.",
+      manualBillingDueDay: "",
       paymentGraceDays: String(displayOrg.paymentGraceDays ?? DEFAULT_PAYMENT_GRACE_DAYS),
     });
   }
@@ -765,9 +766,6 @@ function OrgCard({ org, onboarding }: { org: Organization; onboarding?: Organiza
                 )}
                 {displayOrg.manualAccessUntil && !displayOrg.stripeSubscriptionStatus && (
                   <span> · acesso até {formatShortDate(displayOrg.manualAccessUntil)}</span>
-                )}
-                {displayOrg.billingMethod === "manual_boleto" && displayOrg.manualBillingDueDay && (
-                  <span> · boleto dia {displayOrg.manualBillingDueDay}</span>
                 )}
                 <span> · tolerância {paymentGraceDays(displayOrg.paymentGraceDays)} dias</span>
               </p>
@@ -1257,49 +1255,16 @@ function OrgCard({ org, onboarding }: { org: Organization; onboarding?: Organiza
                 Opcional. Quando preenchido, fica registrado no histórico da organização.
               </p>
             </div>
-            <div className={`grid gap-3 ${editOrgForm.billingMethod === "manual_boleto" ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
+            <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <Label className="text-sm font-medium">Cobrança</Label>
-                <Select
-                  value={editOrgForm.billingMethod}
-                  onValueChange={(value) => setEditOrgForm({
-                    ...editOrgForm,
-                    billingMethod: value,
-                    manualBillingDueDay: value === "manual_boleto" ? editOrgForm.manualBillingDueDay : "",
-                  })}
-                >
-                  <SelectTrigger className="mt-1.5" data-testid="select-edit-org-billing-method">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="stripe">Stripe (cartão ou boleto)</SelectItem>
-                    <SelectItem value="manual_boleto">Boleto manual</SelectItem>
-                  </SelectContent>
-                </Select>
+                <div className="mt-1.5 rounded-lg border border-border/70 bg-muted/30 px-3 py-2.5 text-sm">
+                  Stripe (cartão ou boleto)
+                </div>
                 <p className="text-xs text-muted-foreground mt-1">
-                  {editOrgForm.billingMethod === "manual_boleto"
-                    ? "Use apenas para clientes que continuarão fora da Stripe."
-                    : "Clientes novos e migrações usam checkout da Stripe."}
+                  Único método. No checkout o cliente escolhe cartão ou boleto.
                 </p>
               </div>
-              {editOrgForm.billingMethod === "manual_boleto" && (
-                <div>
-                  <Label className="text-sm font-medium">Vencimento boleto</Label>
-                  <Input
-                    className="mt-1.5"
-                    type="number"
-                    min="1"
-                    max="31"
-                    placeholder="Ex: 15"
-                    value={editOrgForm.manualBillingDueDay}
-                    onChange={(e) => setEditOrgForm({ ...editOrgForm, manualBillingDueDay: e.target.value })}
-                    data-testid="input-edit-org-manual-billing-due-day"
-                  />
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Dia do mês para cobrar no boleto, de 1 a 31.
-                  </p>
-                </div>
-              )}
               <div>
                 <Label className="text-sm font-medium">Tolerância (dias)</Label>
                 <Input
@@ -1352,7 +1317,7 @@ export default function Admin() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const queue = params.get("queue") as SubscriptionFilter | null;
-    if (queue && ["needs_action", "trial_ending", "billing_risk", "manual_boleto", "trialing", "active", "past_due", "none", "problem", "all"].includes(queue)) {
+    if (queue && ["needs_action", "trial_ending", "billing_risk", "vitalicio", "trialing", "active", "past_due", "none", "problem", "all"].includes(queue)) {
       setSubscriptionFilter(queue);
     }
     if (params.get("owner") === "me") setOwnerMeOnly(true);
@@ -1434,7 +1399,7 @@ export default function Admin() {
     const trialing = organizations.filter((org) => org.stripeSubscriptionStatus === "trialing").length;
     const trialEnding = organizations.filter(isTrialEndingSoon).length;
     const paymentIssue = organizations.filter((org) => getSubscriptionFilter(org.stripeSubscriptionStatus) === "past_due").length;
-    const manualBoleto = organizations.filter((org) => org.billingMethod === "manual_boleto").length;
+    const vitalicio = organizations.filter((org) => isVitalicio(org)).length;
     const cancellations = organizations.filter((org) => org.stripeCancelAtPeriodEnd || org.stripeSubscriptionStatus === "canceled").length;
     const noStripe = organizations.filter((org) => !org.stripeCustomerId && !org.stripeSubscriptionId).length;
     const billingRisk = organizations.filter(isBillingRisk).length;
@@ -1442,7 +1407,7 @@ export default function Admin() {
     const myAccountsAtRisk = sessionUser?.id
       ? organizations.filter((org) => org.commercialOwnerUserId === sessionUser.id && needsCommercialAction(org)).length
       : 0;
-    return { total, active, restricted, inactive, trialing, trialEnding, paymentIssue, manualBoleto, cancellations, noStripe, billingRisk, needsAction, myAccountsAtRisk };
+    return { total, active, restricted, inactive, trialing, trialEnding, paymentIssue, vitalicio, cancellations, noStripe, billingRisk, needsAction, myAccountsAtRisk };
   }, [organizations, sessionUser?.id]);
 
   async function createQueueTask(org: Organization, queue: string, title: string) {
@@ -1519,8 +1484,8 @@ export default function Admin() {
         if (!isTrialEndingSoon(org)) return false;
       } else if (subscriptionFilter === "billing_risk") {
         if (!isBillingRisk(org)) return false;
-      } else if (subscriptionFilter === "manual_boleto") {
-        if (org.billingMethod !== "manual_boleto") return false;
+      } else if (subscriptionFilter === "vitalicio") {
+        if (!isVitalicio(org)) return false;
       } else if (subscriptionFilter !== "all" && getSubscriptionFilter(org.stripeSubscriptionStatus) !== subscriptionFilter) {
         return false;
       }
@@ -1556,8 +1521,8 @@ export default function Admin() {
           capacity: Number(orgForm.capacity) || 50,
           status: orgForm.status,
           manualAccessUntil: orgForm.manualAccessUntil || null,
-          billingMethod: orgForm.billingMethod,
-          manualBillingDueDay: orgForm.manualBillingDueDay || null,
+          billingMethod: "stripe",
+          manualBillingDueDay: null,
           paymentGraceDays: orgForm.paymentGraceDays || DEFAULT_PAYMENT_GRACE_DAYS,
         }),
       });
@@ -1656,7 +1621,7 @@ export default function Admin() {
           { label: "Ativos", value: organizationStats.active, desc: `${organizationStats.total} contas no total`, icon: Building2, color: "#059669" },
           { label: "Trial", value: organizationStats.trialing, desc: `${organizationStats.trialEnding} vencendo`, icon: Clock3, color: "#0891B2" },
           { label: "Pendentes", value: organizationStats.paymentIssue, desc: `${organizationStats.billingRisk} com risco`, icon: AlertTriangle, color: "#F59E0B" },
-          { label: "Boleto manual", value: organizationStats.manualBoleto, desc: "cobrança fora da Stripe", icon: CreditCard, color: "#2563EB" },
+          { label: "Vitalício", value: organizationStats.vitalicio, desc: "acesso permanente sem cobrança", icon: Gift, color: "#0F766E" },
           { label: "Restritos", value: organizationStats.restricted, desc: "acesso limitado", icon: Ban, color: "#DC2626" },
           { label: "Cancelamentos", value: organizationStats.cancellations, desc: "cancelado ou agendado", icon: Power, color: "#64748B" },
           ...(commercialKpis?.estimatedMrrFormatted
@@ -2062,7 +2027,7 @@ export default function Admin() {
               <SelectItem value="trialing">Teste grátis</SelectItem>
               <SelectItem value="trial_ending">Trial vencendo</SelectItem>
               <SelectItem value="billing_risk">Cobrança com risco</SelectItem>
-              <SelectItem value="manual_boleto">Boleto manual</SelectItem>
+              <SelectItem value="vitalicio">Vitalício</SelectItem>
               <SelectItem value="active">Ativa</SelectItem>
               <SelectItem value="past_due">Pagamento atrasado</SelectItem>
               <SelectItem value="none">Sem Stripe</SelectItem>
@@ -2125,12 +2090,17 @@ export default function Admin() {
                         <p className="text-xs text-muted-foreground">{org.email || org.phone || org.cnpj}</p>
                       </td>
                       <td className="px-4 py-3">
-                        <Badge className={cn("text-xs", statusBadge.className)}>{statusBadge.label}</Badge>
+                        {isVitalicio(org) ? (
+                          <Badge className="border border-teal-200 bg-teal-50 text-xs text-teal-800">Vitalício</Badge>
+                        ) : (
+                          <Badge className={cn("text-xs", statusBadge.className)}>{statusBadge.label}</Badge>
+                        )}
                       </td>
                       <td className="px-4 py-3">
-                        <Badge className={cn("text-xs", subBadge.className)}>{subBadge.label}</Badge>
-                        {org.billingMethod === "manual_boleto" && (
-                          <span className="ml-1 text-xs text-muted-foreground">boleto</span>
+                        {isVitalicio(org) ? (
+                          <Badge className="border border-teal-200 bg-teal-50 text-xs text-teal-800">Sem cobrança</Badge>
+                        ) : (
+                          <Badge className={cn("text-xs", subBadge.className)}>{subBadge.label}</Badge>
                         )}
                       </td>
                       <td className="px-4 py-3">
@@ -2257,49 +2227,16 @@ export default function Admin() {
                 Use para migração ou pagamento confirmado fora da Stripe. Ao vencer, o cliente volta para regularização.
               </p>
             </div>
-            <div className={`grid gap-3 ${orgForm.billingMethod === "manual_boleto" ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
+            <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <Label className="text-sm font-medium">Cobrança</Label>
-                <Select
-                  value={orgForm.billingMethod}
-                  onValueChange={(value) => setOrgForm({
-                    ...orgForm,
-                    billingMethod: value,
-                    manualBillingDueDay: value === "manual_boleto" ? orgForm.manualBillingDueDay : "",
-                  })}
-                >
-                  <SelectTrigger className="mt-1.5" data-testid="select-org-billing-method">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="stripe">Stripe (cartão ou boleto)</SelectItem>
-                    <SelectItem value="manual_boleto">Boleto manual</SelectItem>
-                  </SelectContent>
-                </Select>
+                <div className="mt-1.5 rounded-lg border border-border/70 bg-muted/30 px-3 py-2.5 text-sm">
+                  Stripe (cartão ou boleto)
+                </div>
                 <p className="text-xs text-muted-foreground mt-1">
-                  {orgForm.billingMethod === "manual_boleto"
-                    ? "Use apenas para clientes que continuarão fora da Stripe."
-                    : "Clientes novos e migrações usam checkout da Stripe."}
+                  Único método. No checkout o cliente escolhe cartão ou boleto.
                 </p>
               </div>
-              {orgForm.billingMethod === "manual_boleto" && (
-                <div>
-                  <Label className="text-sm font-medium">Vencimento boleto</Label>
-                  <Input
-                    className="mt-1.5"
-                    type="number"
-                    min="1"
-                    max="31"
-                    placeholder="Ex: 15"
-                    value={orgForm.manualBillingDueDay}
-                    onChange={(e) => setOrgForm({ ...orgForm, manualBillingDueDay: e.target.value })}
-                    data-testid="input-org-manual-billing-due-day"
-                  />
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Dia do mês para cobrar no boleto, de 1 a 31.
-                  </p>
-                </div>
-              )}
               <div>
                 <Label className="text-sm font-medium">Tolerância (dias)</Label>
                 <Input

@@ -53,6 +53,7 @@ type BillingStatus = {
   subscriptionUpdatedAt: string | null;
   manualAccessUntil: string | null;
   billingMethod: "stripe" | "manual_boleto" | string | null;
+  lifecycleStage?: string | null;
   manualBillingDueDay: number | null;
   paymentGraceDays: number;
   paymentGraceEndsAt: string | null;
@@ -63,7 +64,7 @@ type BillingStatus = {
   portalConfigured: boolean;
 };
 
-type BillingAccessState = "active" | "trialing" | "grace_period" | "manual_boleto" | "manual_access" | "cancel_scheduled" | "restricted" | "inactive";
+type BillingAccessState = "active" | "trialing" | "grace_period" | "manual_boleto" | "manual_access" | "vitalicio" | "cancel_scheduled" | "restricted" | "inactive";
 
 function isStripePaymentIssue(status: string | null) {
   return status === "past_due" || status === "unpaid" || status === "incomplete";
@@ -114,12 +115,10 @@ function statusView(
 
     if (!subscriptionStatus && manualAccessUntil) {
       return {
-        label: billingMethod === "manual_boleto" ? "Teste grátis · boleto" : "Teste grátis",
+        label: "Teste grátis",
         badge: "bg-sky-100 text-sky-700 border border-sky-200",
         title: "Seu teste grátis está ativo",
-        text: billingMethod === "manual_boleto"
-          ? "O acesso já está liberado. No fim do teste, a equipe EasyCare envia o boleto para manter a assinatura."
-          : "O acesso já está liberado. No fim do teste, ative a cobrança com cartão em Cobrança — sem pagamento durante o período gratuito.",
+        text: "O acesso já está liberado. No fim do teste, ative a cobrança na Stripe (cartão ou boleto) em Cobrança — sem pagamento durante o período gratuito.",
         icon: CheckCircle2,
       };
     }
@@ -177,8 +176,9 @@ function billingPlanLabel(plan?: BillingStatus["billingPlan"]) {
 function billingAccessLabel(state?: BillingAccessState) {
   if (state === "trialing") return "Teste grátis ativo";
   if (state === "grace_period") return "Prazo de regularização";
-  if (state === "manual_boleto") return "Cobrança por boleto";
+  if (state === "manual_boleto") return "Aguardando ativação Stripe";
   if (state === "manual_access") return "Acesso manual";
+  if (state === "vitalicio") return "Vitalício";
   if (state === "cancel_scheduled") return "Cancelamento agendado";
   if (state === "restricted") return "Pagamento pendente";
   if (state === "inactive") return "Organização inativa";
@@ -188,6 +188,7 @@ function billingAccessLabel(state?: BillingAccessState) {
 
 function resolveBillingAccessState(data?: BillingStatus | null): BillingAccessState {
   if (!data) return "restricted";
+  if (data.lifecycleStage === "vitalicio") return "vitalicio";
   if (data.billingAccessState) return data.billingAccessState;
   if (data.organizationStatus === "inactive") return "inactive";
   if (data.organizationStatus === "restricted") return "restricted";
@@ -195,7 +196,7 @@ function resolveBillingAccessState(data?: BillingStatus | null): BillingAccessSt
   if (data.stripeSubscriptionStatus === "trialing") return "trialing";
   if (isStripePaymentIssue(data.stripeSubscriptionStatus)) return "grace_period";
   if (!data.stripeSubscriptionStatus && data.manualAccessUntil) {
-    return data.billingMethod === "manual_boleto" ? "manual_boleto" : "manual_access";
+    return "manual_access";
   }
   return "active";
 }
@@ -330,8 +331,9 @@ export default function Billing() {
       ? `${planName} · até ${patientLimit} pacientes`
       : `Até ${patientLimit} pacientes`;
   const customMigrationHint = Boolean(data?.customPlan?.migrationHint);
-  const stripeLabel = data?.billingMethod === "manual_boleto"
-    ? `Boleto${data?.manualBillingDueDay ? ` · dia ${data.manualBillingDueDay}` : ""}`
+  const isLifetime = data?.lifecycleStage === "vitalicio" || billingAccessState === "vitalicio";
+  const stripeLabel = isLifetime
+    ? "Vitalício · sem cobrança"
     : data?.stripeCancelAtPeriodEnd
       ? "Cancelamento agendado"
       : data?.stripeSubscriptionStatus === "trialing"
@@ -341,7 +343,9 @@ export default function Billing() {
           : data?.manualAccessUntil
             ? "Teste grátis"
             : "Sem assinatura";
-  const periodLabel = isPaymentIssue
+  const periodLabel = isLifetime
+    ? "Acesso permanente"
+    : isPaymentIssue
     ? isActive
       ? `${data?.paymentGraceDaysLeft ?? 0} dia${data?.paymentGraceDaysLeft === 1 ? "" : "s"} para regularizar`
       : `Tolerância encerrada${paymentGraceEnd ? ` em ${paymentGraceEnd}` : ""}`
@@ -352,27 +356,29 @@ export default function Billing() {
       : data?.stripeCancelAtPeriodEnd
         ? `Encerra em ${cancelAt ?? periodEnd ?? "breve"}`
         : manualAccessEnd ?? periodEnd ?? `Tolerância: ${data?.paymentGraceDays ?? 10} dias`;
-  const pageTitle = isRestricted ? "Ative o acesso da sua organização" : view.title;
-  const pageText = isRestricted
-    ? data?.billingMethod === "manual_boleto"
-      ? "Seu período gratuito terminou. Fale com o comercial EasyCare para receber o boleto e liberar o acesso novamente."
-      : "Escolha um plano e conclua a ativação com cartão. Assim que o pagamento for confirmado, o EasyCare libera o acesso automaticamente."
-    : view.text;
-  const activationTitle = isRestricted
-    ? data?.billingMethod === "manual_boleto"
-      ? "Regularize com boleto"
-      : "Ative sua assinatura"
-    : data?.stripeCancelAtPeriodEnd
-      ? "Acesso liberado até o encerramento"
-      : "Acesso liberado para sua organização";
-  const activationText = isRestricted
-    ? data?.billingMethod === "manual_boleto"
-      ? "Entre em contato pelo WhatsApp para receber o boleto e renovar o acesso."
-      : "Escolha o plano e finalize o pagamento com cartão para continuar usando o EasyCare."
-    : data?.stripeCancelAtPeriodEnd
-      ? "Você pode usar o EasyCare até o fim do período atual. Depois disso, a assinatura não será renovada."
-      : data?.billingMethod === "manual_boleto" && !data?.stripeSubscriptionStatus
-        ? "Continue usando o sistema. No fim do teste, nossa equipe envia o boleto."
+  const pageTitle = isLifetime
+    ? "Acesso vitalício liberado"
+    : isRestricted
+      ? "Ative o acesso da sua organização"
+      : view.title;
+  const pageText = isLifetime
+    ? "Sua organização tem acesso permanente ao EasyCare, sem cobrança recorrente."
+    : isRestricted
+      ? "Escolha um plano e conclua a ativação na Stripe (cartão ou boleto). Assim que o pagamento for confirmado, o EasyCare libera o acesso automaticamente."
+      : view.text;
+  const activationTitle = isLifetime
+    ? "Acesso vitalício"
+    : isRestricted
+      ? "Ative sua assinatura"
+      : data?.stripeCancelAtPeriodEnd
+        ? "Acesso liberado até o encerramento"
+        : "Acesso liberado para sua organização";
+  const activationText = isLifetime
+    ? "Não é necessário ativar cobrança. Continue usando o sistema normalmente."
+    : isRestricted
+      ? "Escolha o plano e finalize o pagamento com cartão ou boleto na Stripe para continuar usando o EasyCare."
+      : data?.stripeCancelAtPeriodEnd
+        ? "Você pode usar o EasyCare até o fim do período atual. Depois disso, a assinatura não será renovada."
         : "Entre no sistema para continuar a operação ou acompanhe a cobrança pelo portal da Stripe.";
   const statusCards = [
     { label: "Organização", value: organizationName, icon: Building2, tone: "bg-indigo-100 text-indigo-700" },
@@ -380,7 +386,9 @@ export default function Billing() {
     { label: "Cobrança", value: stripeLabel, icon: ReceiptText, tone: isRestricted ? "bg-amber-100 text-amber-700" : "bg-emerald-100 text-emerald-700" },
     { label: "Período", value: periodLabel, icon: CalendarDays, tone: "bg-violet-100 text-violet-700" },
   ];
-  const nextBillingLabel = data?.stripeCancelAtPeriodEnd
+  const nextBillingLabel = isLifetime
+    ? "Sem cobrança recorrente"
+    : data?.stripeCancelAtPeriodEnd
     ? `Sem nova cobrança. Acesso até ${cancelAt ?? periodEnd ?? "o fim do período atual"}`
     : trialDaysLeft !== null
       ? `Após o teste, cobrança pela Stripe em ${periodEnd ?? "breve"}`
@@ -388,13 +396,11 @@ export default function Billing() {
         ? isActive
           ? `Regularize até ${paymentGraceEnd ?? "o fim da tolerância"}`
           : "Tolerância encerrada. Regularize para liberar o acesso."
-        : data?.billingMethod === "manual_boleto"
-          ? `Boleto${data?.manualBillingDueDay ? ` · dia ${data.manualBillingDueDay}` : ""}${manualAccessEnd ? ` · acesso até ${manualAccessEnd}` : ""}`
-          : periodEnd
-            ? `Próxima renovação em ${periodEnd}`
-            : manualAccessEnd
-              ? `Teste até ${manualAccessEnd}`
-              : "Sem próxima cobrança registrada";
+        : periodEnd
+          ? `Próxima renovação em ${periodEnd}`
+          : manualAccessEnd
+            ? `Teste até ${manualAccessEnd}`
+            : "Sem próxima cobrança registrada";
   const subscriptionSummary = [
     { label: "Plano atual", value: planCapacityLabel },
     { label: "Cobrança", value: nextBillingLabel },
@@ -496,9 +502,7 @@ export default function Billing() {
                       <div className="mt-3 flex items-center gap-2 text-sm font-semibold text-[#405875]">
                         <CheckCircle2 className="h-4 w-4 text-[#059669]" />
                         {isRestricted
-                          ? (data?.billingMethod === "manual_boleto"
-                            ? "Após o pagamento do boleto, o acesso é renovado pela equipe EasyCare."
-                            : "Ative com cartão para continuar após o teste.")
+                          ? "Ative com cartão ou boleto na Stripe para continuar após o teste."
                           : "Acesso e dados preservados durante o período contratado."}
                       </div>
                     </div>
@@ -527,25 +531,15 @@ export default function Billing() {
                       </>
                     ) : (
                       <>
-                        {data?.billingMethod === "manual_boleto" ? (
-                          <Button asChild className="h-12 rounded-md bg-[#0B5CAB] px-5 text-sm font-extrabold text-white shadow-[0_14px_28px_rgba(11,92,171,0.18)] hover:bg-[#084B8A]">
-                            <a href={supportUrl} target="_blank" rel="noreferrer">
-                              <Headphones className="mr-2 h-4 w-4" />
-                              Falar sobre boleto
-                              <ArrowRight className="ml-2 h-4 w-4 shrink-0" />
-                            </a>
-                          </Button>
-                        ) : (
-                          <Button
-                            className="h-12 rounded-md bg-[#0B5CAB] px-5 text-sm font-extrabold text-white shadow-[0_14px_28px_rgba(11,92,171,0.18)] hover:bg-[#084B8A]"
-                            disabled={!canStartCheckout || stripeConfigQuery.isLoading || !embeddedCheckoutConfigured}
-                            onClick={openCheckoutTab}
-                          >
-                            <Gift className="mr-2 h-4 w-4" />
-                            {data?.hasStripeCustomer ? "Regularizar assinatura" : "Ativar assinatura com cartão"}
-                            <ArrowRight className="ml-2 h-4 w-4 shrink-0" />
-                          </Button>
-                        )}
+                        <Button
+                          className="h-12 rounded-md bg-[#0B5CAB] px-5 text-sm font-extrabold text-white shadow-[0_14px_28px_rgba(11,92,171,0.18)] hover:bg-[#084B8A]"
+                          disabled={!canStartCheckout || stripeConfigQuery.isLoading || !embeddedCheckoutConfigured}
+                          onClick={openCheckoutTab}
+                        >
+                          <Gift className="mr-2 h-4 w-4" />
+                          {data?.hasStripeCustomer ? "Regularizar assinatura" : "Ativar assinatura (cartão ou boleto)"}
+                          <ArrowRight className="ml-2 h-4 w-4 shrink-0" />
+                        </Button>
                         {/* <Button
                           variant="outline"
                           className="h-11 rounded-md border-[#0B5CAB] bg-white px-5 text-sm font-bold text-[#0B5CAB] hover:bg-[#EAF5FF]"

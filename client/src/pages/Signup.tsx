@@ -8,7 +8,6 @@ import {
   ArrowRight,
   CheckCircle2,
   CreditCard,
-  FileText,
   Loader2,
   MessageCircle,
   Rocket,
@@ -29,7 +28,6 @@ import { useToast } from "@/hooks/use-toast";
 import { queryClient } from "@/lib/queryClient";
 import { buildSupportWhatsappUrl, supportWhatsappDisplay } from "@/lib/contact";
 import { maskCnpj } from "@/lib/masks";
-import { cn } from "@/lib/utils";
 
 const signupSchema = z.object({
   organizationName: z.string().trim().min(2, "Informe o nome da instituição."),
@@ -45,9 +43,7 @@ const signupSchema = z.object({
     .regex(/^[a-zA-Z0-9._-]+$/, "Use apenas letras, números, ponto, hífen ou underline."),
   password: z.string().min(8, "A senha deve ter pelo menos 8 caracteres."),
   confirmPassword: z.string().min(8, "Confirme a senha."),
-  paymentMethod: z.enum(["stripe", "manual_boleto"], {
-    required_error: "Escolha cartão ou boleto.",
-  }),
+  paymentMethod: z.literal("stripe").default("stripe"),
 }).refine((value) => value.password === value.confirmPassword, {
   message: "As senhas não conferem.",
   path: ["confirmPassword"],
@@ -58,7 +54,7 @@ type SignupValues = z.infer<typeof signupSchema>;
 type SignupResponse = {
   redirectPath?: string;
   trialDays: number;
-  paymentMethod: "stripe" | "manual_boleto";
+  paymentMethod: "stripe";
   user?: unknown;
 };
 
@@ -92,10 +88,9 @@ export default function Signup() {
       username: "",
       password: "",
       confirmPassword: "",
-      paymentMethod: undefined,
+      paymentMethod: "stripe",
     },
   });
-  const selectedPaymentMethod = form.watch("paymentMethod");
 
   const signupMutation = useMutation({
     mutationFn: async (values: SignupValues) => {
@@ -344,56 +339,16 @@ export default function Signup() {
                         )}
                       />
 
-                      <FormField
-                        control={form.control}
-                        name="paymentMethod"
-                        render={({ field }) => (
-                          <FormItem className="sm:col-span-2">
-                            <FormLabel className="text-sm font-bold text-[#354258]">
-                              Como prefere pagar depois do teste?
-                            </FormLabel>
-                            <div className="grid gap-3 sm:grid-cols-2">
-                              <button
-                                type="button"
-                                onClick={() => field.onChange("stripe")}
-                                className={cn(
-                                  "rounded-md border px-4 py-3 text-left transition",
-                                  selectedPaymentMethod === "stripe"
-                                    ? "border-[#0B5CAB] bg-[#EAF5FF] shadow-[0_0_0_3px_rgba(11,92,171,0.12)]"
-                                    : "border-[#C7D6E6] bg-white hover:border-[#0B5CAB]/50",
-                                )}
-                              >
-                                <span className="inline-flex items-center gap-2 text-sm font-extrabold text-[#05203C]">
-                                  <CreditCard className="h-4 w-4 text-[#0B5CAB]" />
-                                  Stripe (cartão ou boleto)
-                                </span>
-                                <span className="mt-1 block text-xs leading-5 text-[#65758B]">
-                                  Checkout online. No Stripe você escolhe cartão ou boleto.
-                                </span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => field.onChange("manual_boleto")}
-                                className={cn(
-                                  "rounded-md border px-4 py-3 text-left transition",
-                                  selectedPaymentMethod === "manual_boleto"
-                                    ? "border-[#0B5CAB] bg-[#EAF5FF] shadow-[0_0_0_3px_rgba(11,92,171,0.12)]"
-                                    : "border-[#C7D6E6] bg-white hover:border-[#0B5CAB]/50",
-                                )}
-                              >
-                                <span className="inline-flex items-center gap-2 text-sm font-extrabold text-[#05203C]">
-                                  <FileText className="h-4 w-4 text-[#0B5CAB]" />
-                                  Boleto manual
-                                </span>
-                                <span className="mt-1 block text-xs leading-5 text-[#65758B]">
-                                  A equipe EasyCare envia o boleto fora do checkout.
-                                </span>
-                              </button>
-                            </div>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
+                      <div className="sm:col-span-2 rounded-md border border-[#BFD7F2] bg-[#F8FBFF] px-4 py-3">
+                        <p className="inline-flex items-center gap-2 text-sm font-extrabold text-[#05203C]">
+                          <CreditCard className="h-4 w-4 text-[#0B5CAB]" />
+                          Pagamento pela Stripe
+                        </p>
+                        <p className="mt-1 text-xs leading-5 text-[#65758B]">
+                          Depois do teste, a cobrança é online na Stripe. Dá pra pagar com cartão ou boleto no próprio checkout.
+                        </p>
+                      </div>
+                      <input type="hidden" {...form.register("paymentMethod")} value="stripe" />
                     </div>
 
                     <Button

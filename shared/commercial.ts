@@ -8,6 +8,7 @@ export const LIFECYCLE_STAGES = [
   "churning",
   "churned",
   "special",
+  "vitalicio",
 ] as const;
 
 export type LifecycleStage = (typeof LIFECYCLE_STAGES)[number];
@@ -242,4 +243,9 @@ export const LIFECYCLE_LABELS: Record<LifecycleStage, string> = {
   churning: "Cancelando",
   churned: "Churn",
   special: "Acordo especial",
+  vitalicio: "Vitalício",
 };
+
+export function isVitalicio(org: { lifecycleStage?: string | null }) {
+  return org.lifecycleStage === "vitalicio";
+}
