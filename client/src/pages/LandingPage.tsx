@@ -943,16 +943,35 @@ export default function LandingPage() {
 
       <main>
         {promoActive ? (
-          <div className="border-b border-emerald-200 bg-emerald-50 px-5 py-2.5 text-center text-sm font-semibold text-emerald-900 sm:px-8">
-            <span className="inline-flex flex-wrap items-center justify-center gap-2">
-              <Gift className="h-4 w-4" />
-              Promo limitada: {promoLabel} no 1º mês
-              {regularMonthlyLabel ? ` · depois ${regularMonthlyLabel}/mês` : ""}
-              {" · "}
-              restam {promoQuery.data?.remaining ?? 0} de {promoQuery.data?.limit ?? 50} vagas
-              {" · "}
-              Cancele quando quiser
-            </span>
+          <div className="promo-marquee" aria-label="Promoção de ano novo EasyCare">
+            <div className="promo-marquee-track">
+              {[0, 1].map((loop) => (
+                <div key={loop} className="promo-marquee-group" aria-hidden={loop === 1}>
+                  {[
+                    { icon: true, text: "Ano novo, operação no controle" },
+                    { icon: false, text: `1º mês por ${promoLabel}` },
+                    {
+                      icon: false,
+                      text: regularMonthlyLabel
+                        ? `Depois ${regularMonthlyLabel}/mês`
+                        : "Depois valor cheio do plano",
+                    },
+                    {
+                      icon: false,
+                      text: `Restam ${promoQuery.data?.remaining ?? 0} de ${promoQuery.data?.limit ?? 50} vagas`,
+                    },
+                    { icon: false, text: "Cancele quando quiser · sem fidelidade" },
+                    { icon: false, text: "Comece 2026 sem planilha solta" },
+                    { icon: false, text: "Menos WhatsApp. Mais rotina no EasyCare." },
+                  ].map((item) => (
+                    <span key={`${loop}-${item.text}`} className="promo-marquee-item">
+                      {item.icon ? <Gift className="h-4 w-4 shrink-0 text-emerald-700" /> : <span className="promo-marquee-dot" />}
+                      {item.text}
+                    </span>
+                  ))}
+                </div>
+              ))}
+            </div>
           </div>
         ) : null}
 
@@ -975,7 +994,7 @@ export default function LandingPage() {
             <div className="w-full min-w-0 max-w-2xl">
               {promoActive ? (
                 <div className="mb-5 inline-flex rounded-md border border-emerald-200 bg-emerald-50/90 px-3 py-2 text-sm font-extrabold text-emerald-800">
-                  1º mês por {promoLabel} · sem fidelidade
+                  Ano novo, operação no controle · 1º mês {promoLabel}
                 </div>
               ) : null}
               <h1 className="max-w-[20rem] break-words text-3xl font-extrabold leading-tight tracking-normal text-[#05203C] sm:max-w-2xl sm:text-5xl lg:text-6xl">
@@ -1130,7 +1149,7 @@ export default function LandingPage() {
               title="Planos para cada tamanho de operação."
               text={
                 promoActive
-                  ? `Todos com os mesmos recursos. Na promo, o mensal sai por ${promoLabel} no 1º mês${regularMonthlyLabel ? ` (depois ${regularMonthlyLabel}/mês)` : ""}. Cancele quando quiser.`
+                  ? `Ano novo, operação no controle. Todos com os mesmos recursos — mensal por ${promoLabel} no 1º mês${regularMonthlyLabel ? ` (depois ${regularMonthlyLabel}/mês)` : ""}. Sem fidelidade.`
                   : "Escolha mensal, semestral ou anual — todos com 7 dias grátis e acesso completo. Depois do teste, pague com cartão ou boleto."
               }
               centered
