@@ -468,7 +468,7 @@ export function CaduSupportChat() {
                 <img
                   src="/brand/cadu-peek.png?v=rembg1"
                   alt="Cadu"
-                  className="cadu-peek-img relative z-[1] h-[124px] w-auto max-w-[108px] object-contain object-top sm:h-[142px] sm:max-w-[120px]"
+                  className="cadu-peek-img relative z-[1] h-[96px] w-auto max-w-[84px] object-contain object-top sm:h-[112px] sm:max-w-[96px]"
                   draggable={false}
                 />
               </span>
