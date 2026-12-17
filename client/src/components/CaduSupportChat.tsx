@@ -70,6 +70,29 @@ function renderContent(content: string) {
   );
 }
 
+function dayKey(value: string | Date): string {
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function formatConversationDayLabel(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+
+  const today = new Date();
+  const yesterday = new Date();
+  yesterday.setDate(today.getDate() - 1);
+
+  const key = dayKey(date);
+  if (key === dayKey(today)) return "Hoje";
+  if (key === dayKey(yesterday)) return "Ontem";
+  return date.toLocaleDateString("pt-BR");
+}
+
 const QUICK_PROMPTS = [
   "Como faço login?",
   "Como funciona o trial de 7 dias?",
@@ -306,19 +329,34 @@ export function CaduSupportChat() {
         </div>
 
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-[#F6F9FC] px-3 py-3">
-          {messages.map((message) => {
+          {messages.map((message, index) => {
             const mine = message.role === "user";
+            const previous = index > 0 ? messages[index - 1] : null;
+            const currentDay = dayKey(message.createdAt);
+            const showDaySeparator =
+              Boolean(currentDay) && (!previous || dayKey(previous.createdAt) !== currentDay);
+            const dayLabel = showDaySeparator ? formatConversationDayLabel(message.createdAt) : "";
+
             return (
-              <div key={message.id} className={cn("flex", mine ? "justify-end" : "justify-start")}>
-                <div
-                  className={cn(
-                    "max-w-[85%] rounded-2xl px-3 py-2 text-[13px] leading-relaxed shadow-sm",
-                    mine
-                      ? "rounded-br-md bg-[#1F6FEB] text-white"
-                      : "rounded-bl-md border border-[#E2E8F0] bg-white text-[#0F172A]",
-                  )}
-                >
-                  {renderContent(message.content)}
+              <div key={message.id} className="space-y-3">
+                {showDaySeparator && dayLabel ? (
+                  <div className="flex justify-center py-1">
+                    <span className="rounded-lg bg-[#E8EEF5] px-3 py-1 text-[11px] font-medium text-slate-600 shadow-sm">
+                      {dayLabel}
+                    </span>
+                  </div>
+                ) : null}
+                <div className={cn("flex", mine ? "justify-end" : "justify-start")}>
+                  <div
+                    className={cn(
+                      "max-w-[85%] rounded-2xl px-3 py-2 text-[13px] leading-relaxed shadow-sm",
+                      mine
+                        ? "rounded-br-md bg-[#1F6FEB] text-white"
+                        : "rounded-bl-md border border-[#E2E8F0] bg-white text-[#0F172A]",
+                    )}
+                  >
+                    {renderContent(message.content)}
+                  </div>
                 </div>
               </div>
             );
