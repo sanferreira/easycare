@@ -22,6 +22,14 @@ import { sendSignupCommercialAlertEmail, sendSignupWelcomeEmail, sendPasswordRes
 import { resolveAppPublicUrl } from "./app-url";
 import { registerCommercialRoutes, loadCommercialAccountPayload } from "./commercial-routes";
 import { normalizeReferralCode, registerReferralRoutes } from "./referral-routes";
+import { registerPromoRoutes } from "./promo-routes";
+import {
+  FIRST_MONTH_PROMO_KEY,
+  ensureFirstMonthStripeCoupon,
+  getFirstMonthPromoStatus,
+  isPromoOffered,
+  organizationHasPendingPromo,
+} from "./promo";
 import { formatCentsBRL } from "@shared/commercial";
 import {
   DEFAULT_ENVIRONMENT_SETTINGS,
@@ -707,6 +715,10 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       customPlanIntervalCount?: number | null;
       customPlanPatientLimit?: number | null;
       capacity?: number | null;
+      promoCampaignKey?: string | null;
+      promoReservedAt?: Date | string | null;
+      promoConsumedAt?: Date | string | null;
+      lifecycleStage?: string | null;
     },
     options?: { includeTrial?: boolean; embedded?: boolean; plan?: BillingPlan | "custom" },
   ) => {
@@ -733,14 +745,50 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       : getBillingPlanPatientLimit(plan);
     const billingPlanMeta = useCustom ? "custom" : plan;
 
+    let applyFirstMonthPromo = false;
+    let promoCouponId: string | undefined;
+    const wantsFirstMonthPromo =
+      !useCustom
+      && plan === "monthly"
+      && organization.lifecycleStage !== "vitalicio"
+      && organizationHasPendingPromo(organization)
+      && organization.promoCampaignKey === FIRST_MONTH_PROMO_KEY;
+
+    if (wantsFirstMonthPromo) {
+      const reserved = await storage.tryReservePromoSlot(FIRST_MONTH_PROMO_KEY, organization.id);
+      if (reserved.ok) {
+        const monthlyPrice = await stripe.prices.retrieve(getStripeMonthlyPriceId());
+        const monthlyAmount = monthlyPrice.unit_amount;
+        if (typeof monthlyAmount === "number" && monthlyAmount > 100) {
+          const coupon = await ensureFirstMonthStripeCoupon(
+            stripe,
+            monthlyAmount,
+            reserved.campaign.stripeCouponId,
+          );
+          promoCouponId = coupon.couponId;
+          applyFirstMonthPromo = true;
+          if (
+            reserved.campaign.stripeCouponId !== coupon.couponId
+            || reserved.campaign.regularPriceCents !== monthlyAmount
+          ) {
+            await storage.updatePromoCampaign(FIRST_MONTH_PROMO_KEY, {
+              stripeCouponId: coupon.couponId,
+              regularPriceCents: monthlyAmount,
+            });
+          }
+        }
+      }
+    }
+
     const subscriptionData: Stripe.Checkout.SessionCreateParams.SubscriptionData = {
       metadata: {
         organizationId: String(organization.id),
         billingPlan: billingPlanMeta,
         patientLimit: String(patientLimit),
+        ...(applyFirstMonthPromo ? { promoCampaign: FIRST_MONTH_PROMO_KEY } : {}),
       },
     };
-    const trialDays = options?.includeTrial ? getStripeTrialDays() : 0;
+    const trialDays = applyFirstMonthPromo ? 0 : (options?.includeTrial ? getStripeTrialDays() : 0);
     if (trialDays > 0) {
       subscriptionData.trial_period_days = trialDays;
     }
@@ -771,32 +819,45 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       customer_email: organization.stripeCustomerId ? undefined : organization.email ?? undefined,
       client_reference_id: String(organization.id),
       line_items: lineItems,
-      payment_method_types: ["card", "boleto"],
+      payment_method_types: applyFirstMonthPromo ? ["card"] : ["card", "boleto"],
       metadata: {
         organizationId: String(organization.id),
         billingPlan: billingPlanMeta,
         stripePriceId: priceIdForMeta,
         patientLimit: String(patientLimit),
+        ...(applyFirstMonthPromo ? { promoCampaign: FIRST_MONTH_PROMO_KEY } : {}),
       },
       subscription_data: subscriptionData,
-      allow_promotion_codes: process.env.STRIPE_ALLOW_PROMOTION_CODES === "true",
+      allow_promotion_codes: applyFirstMonthPromo
+        ? false
+        : process.env.STRIPE_ALLOW_PROMOTION_CODES === "true",
       locale: "pt-BR",
+      ...(applyFirstMonthPromo && promoCouponId
+        ? { discounts: [{ coupon: promoCouponId }] }
+        : {}),
     };
 
-    if (options?.embedded) {
+    try {
+      if (options?.embedded) {
+        return await stripe.checkout.sessions.create({
+          ...baseSessionParams,
+          ui_mode: "embedded_page",
+          return_url: `${baseUrl}/billing/success?session_id={CHECKOUT_SESSION_ID}`,
+          redirect_on_completion: "if_required",
+        });
+      }
+
       return await stripe.checkout.sessions.create({
         ...baseSessionParams,
-        ui_mode: "embedded_page",
-        return_url: `${baseUrl}/billing/success?session_id={CHECKOUT_SESSION_ID}`,
-        redirect_on_completion: "if_required",
+        success_url: `${baseUrl}/billing/success?session_id={CHECKOUT_SESSION_ID}`,
+        cancel_url: `${baseUrl}/billing?checkout=cancelled`,
       });
+    } catch (error) {
+      if (applyFirstMonthPromo) {
+        await storage.releasePromoReservation(FIRST_MONTH_PROMO_KEY, organization.id).catch(() => undefined);
+      }
+      throw error;
     }
-
-    return await stripe.checkout.sessions.create({
-      ...baseSessionParams,
-      success_url: `${baseUrl}/billing/success?session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${baseUrl}/billing?checkout=cancelled`,
-    });
   };
   const parseManualAccessUntilInput = (value: unknown): Date | null | undefined => {
     if (value === undefined) return undefined;
@@ -1534,6 +1595,31 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     return await storage.getOrganizationByStripeCustomerId(customerId);
   };
 
+  const consumePromoFromCheckoutSession = async (
+    session: Stripe.Checkout.Session,
+    organizationId: number,
+  ) => {
+    const paid = session.payment_status === "paid" || session.status === "complete";
+    if (!paid) return;
+    const organization = await storage.getOrganization(organizationId);
+    if (!organization || organization.promoConsumedAt) return;
+    const isPromoSession =
+      session.metadata?.promoCampaign === FIRST_MONTH_PROMO_KEY
+      || organization.promoCampaignKey === FIRST_MONTH_PROMO_KEY
+      || Boolean(organization.promoReservedAt);
+    if (!isPromoSession) return;
+    await storage.consumePromoSlot(FIRST_MONTH_PROMO_KEY, organizationId);
+  };
+
+  const releasePromoFromCheckoutSession = async (session: Stripe.Checkout.Session) => {
+    const organization = await resolveOrganizationForCheckoutSession(session);
+    if (!organization) return;
+    if (session.metadata?.promoCampaign !== FIRST_MONTH_PROMO_KEY && organization.promoCampaignKey !== FIRST_MONTH_PROMO_KEY) {
+      return;
+    }
+    await storage.releasePromoReservation(FIRST_MONTH_PROMO_KEY, organization.id);
+  };
+
   const syncCheckoutSessionToOrganization = async (session: Stripe.Checkout.Session) => {
     const stripe = getStripeClient();
     const organization = await resolveOrganizationForCheckoutSession(session);
@@ -1547,6 +1633,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     if (subscriptionId) {
       const subscription = await stripe.subscriptions.retrieve(subscriptionId);
       await syncStripeSubscriptionToOrganization(subscription);
+      await consumePromoFromCheckoutSession(session, organization.id);
       return;
     }
 
@@ -1557,6 +1644,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       status: session.payment_status === "paid" ? "active" : "restricted",
       active: session.payment_status === "paid",
     });
+    await consumePromoFromCheckoutSession(session, organization.id);
   };
 
   // ===== AUTH =====
@@ -1916,6 +2004,96 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     }
   });
 
+  const buildPublicPlansCatalog = async () => {
+    if (!process.env.STRIPE_SECRET_KEY || !(process.env.STRIPE_MONTHLY_PRICE_ID || process.env.STRIPE_PRICE_ID)) {
+      return {
+        plans: [
+          { id: "monthly" as const, name: "Plano mensal", configured: false, patientLimit: getBillingPlanPatientLimit("monthly"), amount: null, currency: "brl", interval: "month", intervalCount: 1, formattedAmount: null },
+          { id: "semiannual" as const, name: "Plano semestral", configured: false, patientLimit: getBillingPlanPatientLimit("semiannual"), amount: null, currency: "brl", interval: "month", intervalCount: 6, formattedAmount: null },
+          { id: "annual" as const, name: "Plano anual", configured: false, patientLimit: getBillingPlanPatientLimit("annual"), amount: null, currency: "brl", interval: "year", intervalCount: 1, formattedAmount: null },
+        ],
+        savingsByPlan: { semiannual: null as null, annual: null as null },
+      };
+    }
+
+    const monthlyPlan = await buildBillingPlanOption("monthly");
+    const semiannualPlan = getStripeSemiannualPriceId()
+      ? await buildBillingPlanOption("semiannual")
+      : {
+        id: "semiannual" as BillingPlan,
+        name: "Plano semestral",
+        configured: false,
+        patientLimit: getBillingPlanPatientLimit("semiannual"),
+        amount: null,
+        currency: monthlyPlan.currency ?? "brl",
+        interval: "month",
+        intervalCount: 6,
+        formattedAmount: null,
+      };
+    const annualPlan = getStripeAnnualPriceId()
+      ? await buildBillingPlanOption("annual")
+      : {
+        id: "annual" as BillingPlan,
+        name: "Plano anual",
+        configured: false,
+        patientLimit: getBillingPlanPatientLimit("annual"),
+        amount: null,
+        currency: monthlyPlan.currency ?? "brl",
+        interval: "year",
+        intervalCount: 1,
+        formattedAmount: null,
+      };
+
+    const buildPlanSavings = (
+      plan: typeof monthlyPlan,
+      periodCount: number,
+    ) => {
+      const comparisonTotal = typeof monthlyPlan.amount === "number" ? monthlyPlan.amount * periodCount : null;
+      const planAmount = typeof plan.amount === "number" ? plan.amount : null;
+      const savingsAmount =
+        typeof comparisonTotal === "number" && typeof planAmount === "number"
+          ? Math.max(0, comparisonTotal - planAmount)
+          : null;
+      const savingsPercent =
+        typeof savingsAmount === "number" && comparisonTotal && comparisonTotal > 0
+          ? Math.round((savingsAmount / comparisonTotal) * 100)
+          : null;
+      const monthlyEquivalent =
+        typeof planAmount === "number" ? Math.round(planAmount / periodCount) : null;
+
+      return typeof savingsAmount === "number"
+        ? {
+          amount: savingsAmount,
+          percent: savingsPercent,
+          formattedAmount: formatStripeAmount(savingsAmount, monthlyPlan.currency),
+          monthlyEquivalent,
+          formattedMonthlyEquivalent: formatStripeAmount(monthlyEquivalent, plan.currency),
+          comparisonTotal,
+          formattedComparisonTotal: formatStripeAmount(comparisonTotal, monthlyPlan.currency),
+          periodCount,
+        }
+        : null;
+    };
+
+    return {
+      plans: [monthlyPlan, semiannualPlan, annualPlan],
+      savingsByPlan: {
+        semiannual: buildPlanSavings(semiannualPlan, 6),
+        annual: buildPlanSavings(annualPlan, 12),
+      },
+    };
+  };
+
+  app.get("/api/public/plans", async (_req, res) => {
+    try {
+      const catalog = await buildPublicPlansCatalog();
+      res.json(catalog);
+    } catch (error) {
+      console.error("[billing] public plans", error);
+      res.status(500).json({ message: "Não foi possível carregar os planos." });
+    }
+  });
+
   app.get("/api/public/stripe-config", (_req, res) => {
     const publishableKey = process.env.VITE_STRIPE_PUBLISHABLE_KEY?.trim() || "";
     res.json({
@@ -2206,6 +2384,19 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       hasStripeCustomer: Boolean(organization.stripeCustomerId),
       checkoutConfigured: checkoutConfigured(),
       portalConfigured: portalConfigured(),
+      promoOffer: organizationHasPendingPromo(organization)
+        ? await getFirstMonthPromoStatus().then(({ status }) => ({
+            key: FIRST_MONTH_PROMO_KEY,
+            pending: true,
+            firstMonthPriceCents: status.firstMonthPriceCents,
+            firstMonthPriceLabel: status.firstMonthPriceLabel,
+            regularPriceCents: status.regularPriceCents,
+            regularPriceLabel: status.regularPriceLabel,
+            remaining: status.remaining,
+            limit: status.limit,
+            cardOnly: true,
+          }))
+        : null,
     });
   });
 
@@ -2229,16 +2420,17 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
       const plan = parseBillingPlanInput(req.body?.plan);
       const alreadyReceivedTrial = Boolean(organization.manualAccessUntil || organization.stripeSubscriptionId);
+      const pendingPromo = organizationHasPendingPromo(organization);
       const checkoutSession = await createCheckoutSessionForOrganization(req, organization, {
-        includeTrial: !organization.stripeCustomerId && !alreadyReceivedTrial,
-        plan,
+        includeTrial: !pendingPromo && !organization.stripeCustomerId && !alreadyReceivedTrial,
+        plan: pendingPromo ? "monthly" : plan,
       });
       await logAudit(req, {
         action: "billing.checkout_started",
         entityType: "organization",
         entityId: organization.id,
         organizationId: organization.id,
-        message: `${sessionUser.name} iniciou checkout Stripe (${getBillingPlanLabel(plan)}).`,
+        message: `${sessionUser.name} iniciou checkout Stripe (${getBillingPlanLabel(pendingPromo ? "monthly" : plan)}${pendingPromo ? ", promo R$1" : ""}).`,
       });
 
       if (!checkoutSession.url) {
@@ -2271,10 +2463,11 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
       const plan = parseBillingPlanInput(req.body?.plan);
       const alreadyReceivedTrial = Boolean(organization.manualAccessUntil || organization.stripeSubscriptionId);
+      const pendingPromo = organizationHasPendingPromo(organization);
       const checkoutSession = await createCheckoutSessionForOrganization(req, organization, {
-        includeTrial: !organization.stripeCustomerId && !alreadyReceivedTrial,
+        includeTrial: !pendingPromo && !organization.stripeCustomerId && !alreadyReceivedTrial,
         embedded: true,
-        plan,
+        plan: pendingPromo ? "monthly" : plan,
       });
       await logAudit(req, {
         action: "billing.checkout_started",
@@ -2419,6 +2612,9 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         case "checkout.session.completed":
           await syncCheckoutSessionToOrganization(event.data.object as Stripe.Checkout.Session);
           break;
+        case "checkout.session.expired":
+          await releasePromoFromCheckoutSession(event.data.object as Stripe.Checkout.Session);
+          break;
         case "customer.subscription.created":
         case "customer.subscription.updated":
         case "customer.subscription.deleted":
@@ -2435,6 +2631,12 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
           if (subscriptionId) {
             const subscription = await getStripeClient().subscriptions.retrieve(subscriptionId);
             await syncStripeSubscriptionToOrganization(subscription);
+            if (event.type === "invoice.payment_succeeded") {
+              const organization = await storage.getOrganizationByStripeSubscriptionId(subscriptionId);
+              if (organization && organizationHasPendingPromo(organization)) {
+                await storage.consumePromoSlot(FIRST_MONTH_PROMO_KEY, organization.id);
+              }
+            }
           }
           break;
         }
@@ -2881,6 +3083,17 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     console.log("[easycare] referral routes registered");
   } catch (error) {
     console.error("[easycare] falha ao registrar referral routes", error);
+  }
+
+  try {
+    registerPromoRoutes(app, {
+      requireAuth,
+      requireSuperAdmin,
+      logAudit,
+    });
+    console.log("[easycare] promo routes registered");
+  } catch (error) {
+    console.error("[easycare] falha ao registrar promo routes", error);
   }
 
   // Fallback explícito: garante GET/PUT commercial mesmo se o registro acima falhar
@@ -3439,10 +3652,17 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         });
       }
 
-      const trialDays = getStripeTrialDays();
-      const trialEndsAt = new Date();
-      trialEndsAt.setHours(23, 59, 59, 999);
-      trialEndsAt.setDate(trialEndsAt.getDate() + trialDays);
+      const { campaign: promoCampaign, status: promoStatus } = await getFirstMonthPromoStatus();
+      const useFirstMonthPromo = isPromoOffered(promoCampaign);
+      const trialDays = useFirstMonthPromo ? 0 : getStripeTrialDays();
+      const trialEndsAt = useFirstMonthPromo
+        ? null
+        : (() => {
+          const endsAt = new Date();
+          endsAt.setHours(23, 59, 59, 999);
+          endsAt.setDate(endsAt.getDate() + trialDays);
+          return endsAt;
+        })();
       const billingMethod = "stripe" as const;
       const manualBillingDueDay = null;
 
@@ -3467,9 +3687,10 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         manualBillingDueDay,
         manualAccessUntil: trialEndsAt,
         paymentGraceDays: DEFAULT_PAYMENT_GRACE_DAYS,
-        lifecycleStage: "trial",
+        lifecycleStage: useFirstMonthPromo ? "onboarding" : "trial",
         referralPartnerId: resolvedReferral?.partnerId ?? null,
         referralCode: resolvedReferral?.code ?? null,
+        promoCampaignKey: useFirstMonthPromo ? FIRST_MONTH_PROMO_KEY : null,
       });
       createdOrganizationId = organization.id;
 
@@ -3498,23 +3719,29 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       await storage.createCommercialActivity({
         organizationId: organization.id,
         type: "system",
-        body: resolvedReferral
-          ? `Signup self-service (Stripe cartão/boleto). Trial até ${trialEndsAt.toLocaleDateString("pt-BR")}. Indicação: ${resolvedReferral.code}.`
-          : `Signup self-service (Stripe cartão/boleto). Trial até ${trialEndsAt.toLocaleDateString("pt-BR")}.`,
+        body: useFirstMonthPromo
+          ? `Signup self-service na promo R$1 (1º mês). Sem trial. Vagas restantes: ${promoStatus.remaining}/${promoStatus.limit}.`
+            + (resolvedReferral ? ` Indicação: ${resolvedReferral.code}.` : "")
+          : resolvedReferral
+            ? `Signup self-service (Stripe cartão/boleto). Trial até ${trialEndsAt!.toLocaleDateString("pt-BR")}. Indicação: ${resolvedReferral.code}.`
+            : `Signup self-service (Stripe cartão/boleto). Trial até ${trialEndsAt!.toLocaleDateString("pt-BR")}.`,
         actorUserId: user.id,
-        metadata: resolvedReferral
-          ? JSON.stringify({ referralPartnerId: resolvedReferral.partnerId, referralCode: resolvedReferral.code })
-          : null,
+        metadata: JSON.stringify({
+          ...(resolvedReferral
+            ? { referralPartnerId: resolvedReferral.partnerId, referralCode: resolvedReferral.code }
+            : {}),
+          ...(useFirstMonthPromo ? { promoCampaign: FIRST_MONTH_PROMO_KEY } : {}),
+        }),
       });
       const checkIn = new Date();
       checkIn.setDate(checkIn.getDate() + 2);
       checkIn.setHours(12, 0, 0, 0);
       await storage.createCommercialTask({
         organizationId: organization.id,
-        title: "Check-in D+2 pós-signup",
+        title: useFirstMonthPromo ? "Follow-up ativação promo R$1" : "Check-in D+2 pós-signup",
         dueAt: checkIn,
         status: "open",
-        queue: "trial_ending",
+        queue: useFirstMonthPromo ? "needs_action" : "trial_ending",
         dedupeKey: `signup-checkin-${organization.id}`,
       });
 
@@ -3540,14 +3767,17 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         entityType: "organization",
         entityId: organization.id,
         organizationId: organization.id,
-        message: resolvedReferral
-          ? `${organization.name} iniciou teste grátis self-service (indicação ${resolvedReferral.code}).`
-          : `${organization.name} iniciou teste grátis self-service (Stripe cartão/boleto).`,
+        message: useFirstMonthPromo
+          ? `${organization.name} entrou na promo R$1 (1º mês)${resolvedReferral ? ` (indicação ${resolvedReferral.code})` : ""}.`
+          : resolvedReferral
+            ? `${organization.name} iniciou teste grátis self-service (indicação ${resolvedReferral.code}).`
+            : `${organization.name} iniciou teste grátis self-service (Stripe cartão/boleto).`,
         metadata: {
           adminUserId: user.id,
           paymentMethod: billingMethod,
           trialDays,
-          trialEndsAt: trialEndsAt.toISOString(),
+          trialEndsAt: trialEndsAt?.toISOString() ?? null,
+          promoCampaign: useFirstMonthPromo ? FIRST_MONTH_PROMO_KEY : null,
           referralPartnerId: resolvedReferral?.partnerId ?? null,
           referralCode: resolvedReferral?.code ?? null,
         },
@@ -3555,6 +3785,13 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
       const appBaseUrl = getAppBaseUrl(req);
       const supportWhatsappDisplay = process.env.VITE_SUPPORT_WHATSAPP_DISPLAY?.trim() || null;
+      const promoOfferEmail = useFirstMonthPromo
+        ? {
+            firstMonthPriceLabel: promoStatus.firstMonthPriceLabel,
+            regularPriceLabel: promoStatus.regularPriceLabel,
+          }
+        : null;
+      const emailTrialEndsAt = trialEndsAt || new Date();
       void Promise.allSettled([
         sendSignupWelcomeEmail({
           to: input.email,
@@ -3563,10 +3800,11 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
           cnpj: normalizedCnpj,
           username: usernameValue,
           paymentMethod: billingMethod,
-          trialDays,
-          trialEndsAt,
-          loginUrl: `${appBaseUrl}/login`,
+          trialDays: trialDays || 0,
+          trialEndsAt: emailTrialEndsAt,
+          loginUrl: useFirstMonthPromo ? `${appBaseUrl}/billing` : `${appBaseUrl}/login`,
           supportWhatsappDisplay,
+          promoOffer: promoOfferEmail,
         }),
         sendSignupCommercialAlertEmail({
           organizationName: organization.name,
@@ -3576,9 +3814,10 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
           phone: input.phone,
           username: usernameValue,
           paymentMethod: billingMethod,
-          trialDays,
-          trialEndsAt,
+          trialDays: trialDays || 0,
+          trialEndsAt: emailTrialEndsAt,
           adminUrl: `${appBaseUrl}/admin`,
+          promoOffer: promoOfferEmail,
         }),
       ]).then((results) => {
         for (const result of results) {
@@ -3589,10 +3828,21 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       });
 
       res.status(201).json({
-        redirectPath: "/onboarding",
+        redirectPath: useFirstMonthPromo ? "/billing" : "/onboarding",
         trialDays,
-        trialEndsAt: trialEndsAt.toISOString(),
+        trialEndsAt: trialEndsAt?.toISOString() ?? null,
         paymentMethod: billingMethod,
+        promo: useFirstMonthPromo
+          ? {
+              key: FIRST_MONTH_PROMO_KEY,
+              firstMonthPriceCents: promoStatus.firstMonthPriceCents,
+              firstMonthPriceLabel: promoStatus.firstMonthPriceLabel,
+              regularPriceCents: promoStatus.regularPriceCents,
+              regularPriceLabel: promoStatus.regularPriceLabel,
+              remaining: promoStatus.remaining,
+              limit: promoStatus.limit,
+            }
+          : null,
         user: req.session.user,
       });
     } catch (error: any) {

@@ -14,6 +14,10 @@ export type SignupWelcomeEmailInput = {
   trialEndsAt: Date;
   loginUrl: string;
   supportWhatsappDisplay?: string | null;
+  promoOffer?: {
+    firstMonthPriceLabel: string;
+    regularPriceLabel?: string | null;
+  } | null;
 };
 
 export type SignupCommercialEmailInput = {
@@ -27,6 +31,10 @@ export type SignupCommercialEmailInput = {
   trialDays: number;
   trialEndsAt: Date;
   adminUrl: string;
+  promoOffer?: {
+    firstMonthPriceLabel: string;
+    regularPriceLabel?: string | null;
+  } | null;
 };
 
 export type PasswordResetEmailInput = {
@@ -163,33 +171,42 @@ export async function sendSignupWelcomeEmail(input: SignupWelcomeEmailInput) {
 
   const paymentLabel = paymentMethodLabel(input.paymentMethod);
   const trialEnds = formatDatePtBr(input.trialEndsAt);
-  const paymentHint = input.paymentMethod === "manual_boleto"
-    ? "No fim do teste, nossa equipe envia o boleto manual para manter o acesso."
-    : "No fim do teste, ative a assinatura na Stripe. Lá você pode pagar com cartão ou boleto. Sem cobrança durante o período gratuito.";
+  const isPromo = Boolean(input.promoOffer);
+  const paymentHint = isPromo
+    ? `Ative agora com ${input.promoOffer!.firstMonthPriceLabel} no 1º mês${input.promoOffer!.regularPriceLabel ? ` (depois ${input.promoOffer!.regularPriceLabel}/mês)` : ""}. Pagamento só no cartão. Cancele quando quiser.`
+    : input.paymentMethod === "manual_boleto"
+      ? "No fim do teste, nossa equipe envia o boleto manual para manter o acesso."
+      : "No fim do teste, ative a assinatura na Stripe. Lá você pode pagar com cartão ou boleto. Sem cobrança durante o período gratuito.";
   const supportLine = input.supportWhatsappDisplay
     ? `<p style="margin:16px 0 0;color:#405875;font-size:14px;line-height:1.6;">WhatsApp: <strong>${escapeHtml(input.supportWhatsappDisplay)}</strong></p>`
     : "";
+  const intro = isPromo
+    ? `A instituição <strong>${escapeHtml(input.organizationName)}</strong> já está cadastrada.
+        Para liberar o acesso, ative a assinatura com <strong>${escapeHtml(input.promoOffer!.firstMonthPriceLabel)} no 1º mês</strong>.`
+    : `A instituição <strong>${escapeHtml(input.organizationName)}</strong> já está cadastrada.
+        Seus <strong>${input.trialDays} dias de teste</strong> começaram agora e vão até <strong>${trialEnds}</strong>.`;
 
   const { error } = await resend.emails.send({
     from: getFromEmail(),
     to: input.to,
-    subject: `Sua conta EasyCare está pronta — ${input.trialDays} dias grátis`,
+    subject: isPromo
+      ? `Sua conta EasyCare está pronta — 1º mês por ${input.promoOffer!.firstMonthPriceLabel}`
+      : `Sua conta EasyCare está pronta — ${input.trialDays} dias grátis`,
     html: emailShell(`Olá, ${input.adminName}!`, `
       <p style="margin:16px 0 0;color:#405875;font-size:15px;line-height:1.7;">
-        A instituição <strong>${escapeHtml(input.organizationName)}</strong> já está cadastrada.
-        Seus <strong>${input.trialDays} dias de teste</strong> começaram agora e vão até <strong>${trialEnds}</strong>.
+        ${intro}
       </p>
       <div style="margin:20px 0;padding:16px;border-radius:10px;background:#F7FBFC;border:1px solid #D8E7F5;">
         <p style="margin:0;color:#53657A;font-size:13px;line-height:1.7;">
           <strong>CNPJ:</strong> ${escapeHtml(input.cnpj)}<br/>
           <strong>Usuário:</strong> ${escapeHtml(input.username)}<br/>
-          <strong>Pagamento após o teste:</strong> ${escapeHtml(paymentLabel)}
+          <strong>${isPromo ? "Pagamento" : "Pagamento após o teste"}:</strong> ${escapeHtml(isPromo ? "Cartão (promo 1º mês)" : paymentLabel)}
         </p>
       </div>
       <p style="margin:0;color:#405875;font-size:14px;line-height:1.7;">${escapeHtml(paymentHint)}</p>
       <p style="margin:24px 0 0;">
         <a href="${escapeHtml(input.loginUrl)}" style="display:inline-block;background:#0B5CAB;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 18px;border-radius:8px;">
-          Entrar no EasyCare
+          ${isPromo ? "Ativar assinatura" : "Entrar no EasyCare"}
         </a>
       </p>
       ${supportLine}
@@ -217,14 +234,17 @@ export async function sendSignupCommercialAlertEmail(input: SignupCommercialEmai
 
   const paymentLabel = paymentMethodLabel(input.paymentMethod);
   const trialEnds = formatDatePtBr(input.trialEndsAt);
-  const boletoHint = input.paymentMethod === "manual_boleto"
-    ? "<p style=\"margin:16px 0 0;color:#9A3412;font-size:14px;line-height:1.6;\"><strong>Ação:</strong> cliente escolheu boleto manual. Enviar cobrança pela equipe antes do fim do teste.</p>"
-    : "<p style=\"margin:16px 0 0;color:#405875;font-size:14px;line-height:1.6;\">Cliente escolheu Stripe (cartão ou boleto no checkout). Pode ativar em Cobrança após o teste.</p>";
+  const isPromo = Boolean(input.promoOffer);
+  const boletoHint = isPromo
+    ? `<p style="margin:16px 0 0;color:#405875;font-size:14px;line-height:1.6;">Cliente entrou na promo <strong>${escapeHtml(input.promoOffer!.firstMonthPriceLabel)} no 1º mês</strong>${input.promoOffer!.regularPriceLabel ? ` (depois ${escapeHtml(input.promoOffer!.regularPriceLabel)}/mês)` : ""}. Sem trial — precisa pagar no cartão para liberar.</p>`
+    : input.paymentMethod === "manual_boleto"
+      ? "<p style=\"margin:16px 0 0;color:#9A3412;font-size:14px;line-height:1.6;\"><strong>Ação:</strong> cliente escolheu boleto manual. Enviar cobrança pela equipe antes do fim do teste.</p>"
+      : "<p style=\"margin:16px 0 0;color:#405875;font-size:14px;line-height:1.6;\">Cliente escolheu Stripe (cartão ou boleto no checkout). Pode ativar em Cobrança após o teste.</p>";
 
   const { error } = await resend.emails.send({
     from: getFromEmail(),
     to: commercialEmail,
-    subject: `Novo cadastro: ${input.organizationName}`,
+    subject: isPromo ? `Novo cadastro (promo R$1): ${input.organizationName}` : `Novo cadastro: ${input.organizationName}`,
     html: emailShell(input.organizationName, `
       <div style="margin:20px 0;padding:16px;border-radius:10px;background:#F7FBFC;border:1px solid #D8E7F5;">
         <p style="margin:0;color:#53657A;font-size:13px;line-height:1.8;">
@@ -234,7 +254,9 @@ export async function sendSignupCommercialAlertEmail(input: SignupCommercialEmai
           <strong>WhatsApp:</strong> ${escapeHtml(input.phone)}<br/>
           <strong>Usuário:</strong> ${escapeHtml(input.username)}<br/>
           <strong>Pagamento:</strong> ${escapeHtml(paymentLabel)}<br/>
-          <strong>Trial:</strong> ${input.trialDays} dias · até ${trialEnds}
+          <strong>${isPromo ? "Oferta" : "Trial"}:</strong> ${isPromo
+            ? `${escapeHtml(input.promoOffer!.firstMonthPriceLabel)} no 1º mês`
+            : `${input.trialDays} dias · até ${trialEnds}`}
         </p>
       </div>
       ${boletoHint}

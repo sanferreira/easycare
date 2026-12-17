@@ -40,6 +40,7 @@ import { fetchAddressByCep, formatCepAddressLine } from "@/lib/cep";
 import { digitsOnly, maskCep, maskCnpj, maskPhoneBR } from "@/lib/masks";
 import { cn } from "@/lib/utils";
 import { ReferralPartnersPanel } from "@/components/admin/ReferralPartnersPanel";
+import { PromoCampaignPanel } from "@/components/admin/PromoCampaignPanel";
 
 type OrgStatus = "active" | "inactive" | "restricted";
 
@@ -1278,7 +1279,7 @@ function OrgCard({ org, onboarding }: { org: Organization; onboarding?: Organiza
 }
 
 export default function Admin() {
-  const [hubSection, setHubSection] = useState<"contas" | "indicacoes">("contas");
+  const [hubSection, setHubSection] = useState<"contas" | "indicacoes" | "promo">("contas");
   const [showAddOrg, setShowAddOrg] = useState(false);
   const [showInactive, setShowInactive] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
@@ -1292,6 +1293,7 @@ export default function Admin() {
     const params = new URLSearchParams(window.location.search);
     const section = params.get("section");
     if (section === "indicacoes") setHubSection("indicacoes");
+    if (section === "promo") setHubSection("promo");
     const queue = params.get("queue") as SubscriptionFilter | null;
     if (queue && ["needs_action", "trial_ending", "billing_risk", "vitalicio", "trialing", "active", "past_due", "none", "problem", "all"].includes(queue)) {
       setSubscriptionFilter(queue);
@@ -1301,7 +1303,7 @@ export default function Admin() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (hubSection === "indicacoes") params.set("section", "indicacoes");
+    if (hubSection === "indicacoes" || hubSection === "promo") params.set("section", hubSection);
     else params.delete("section");
     if (subscriptionFilter === "all") {
       params.delete("queue");
@@ -1572,12 +1574,14 @@ export default function Admin() {
               className="text-3xl font-semibold tracking-tight text-foreground"
               style={{ fontFamily: "var(--font-display)" }}
             >
-              {hubSection === "indicacoes" ? "Indicações" : "Contas"}
+              {hubSection === "indicacoes" ? "Indicações" : hubSection === "promo" ? "Promo R$1" : "Contas"}
             </h1>
             <p className="max-w-xl text-sm text-muted-foreground">
               {hubSection === "indicacoes"
                 ? "Influenciadores e origem dos signups — ainda sem comissão Stripe."
-                : "Hub comercial EasyCare — customer success, cobrança e implantação."}
+                : hubSection === "promo"
+                  ? "Campanha de R$1 no 1º mês — substitui o trial enquanto houver vagas."
+                  : "Hub comercial EasyCare — customer success, cobrança e implantação."}
             </p>
             <div className="mt-3 inline-flex rounded-xl border border-border/60 bg-background/70 p-1">
               <Button
@@ -1599,6 +1603,16 @@ export default function Admin() {
               >
                 <Megaphone className="h-3.5 w-3.5" />
                 Indicações
+              </Button>
+              <Button
+                type="button"
+                variant={hubSection === "promo" ? "default" : "ghost"}
+                size="sm"
+                className="h-8 rounded-lg gap-1.5"
+                onClick={() => setHubSection("promo")}
+              >
+                <Gift className="h-3.5 w-3.5" />
+                Promo
               </Button>
             </div>
           </div>
@@ -1623,6 +1637,8 @@ export default function Admin() {
 
       {hubSection === "indicacoes" ? (
         <ReferralPartnersPanel />
+      ) : hubSection === "promo" ? (
+        <PromoCampaignPanel />
       ) : (
       <>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-7">

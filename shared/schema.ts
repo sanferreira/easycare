@@ -46,6 +46,10 @@ export const organizations = pgTable("organizations", {
   // Referral / influenciadores
   referralPartnerId: integer("referral_partner_id"),
   referralCode: text("referral_code"),
+  // Promo campanhas (ex.: first_month_1)
+  promoCampaignKey: text("promo_campaign_key"),
+  promoReservedAt: timestamp("promo_reserved_at"),
+  promoConsumedAt: timestamp("promo_consumed_at"),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -59,6 +63,22 @@ export const referralPartners = pgTable("referral_partners", {
   createdAt: timestamp("created_at").defaultNow(),
 }, (table) => ({
   codeUniqueIdx: uniqueIndex("referral_partners_code_unique_idx").on(table.code),
+}));
+
+// ===== PROMO CAMPAIGNS (ex.: R$1 no 1º mês) =====
+export const promoCampaigns = pgTable("promo_campaigns", {
+  id: serial("id").primaryKey(),
+  key: text("key").notNull(),
+  active: boolean("active").notNull().default(false),
+  limit: integer("limit").notNull().default(50),
+  consumed: integer("consumed").notNull().default(0),
+  reserved: integer("reserved").notNull().default(0),
+  activatedAt: timestamp("activated_at"),
+  stripeCouponId: text("stripe_coupon_id"),
+  regularPriceCents: integer("regular_price_cents"),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => ({
+  keyUniqueIdx: uniqueIndex("promo_campaigns_key_unique_idx").on(table.key),
 }));
 
 // ===== COMMERCIAL CONTACTS (EasyCare SaaS accounts) =====
@@ -923,6 +943,7 @@ export const crmOpportunitiesRelations = relations(crmOpportunities, ({ one }) =
 // ===== INSERT SCHEMAS (server use) =====
 export const insertOrganizationSchema = createInsertSchema(organizations).omit({ id: true, createdAt: true });
 export const insertReferralPartnerSchema = createInsertSchema(referralPartners).omit({ id: true, createdAt: true });
+export const insertPromoCampaignSchema = createInsertSchema(promoCampaigns).omit({ id: true, createdAt: true });
 export const insertUserSchema = createInsertSchema(users).omit({ id: true });
 export const insertNotificationSchema = createInsertSchema(notifications).omit({ id: true, createdAt: true });
 export const insertPushSubscriptionSchema = createInsertSchema(pushSubscriptions).omit({ id: true, createdAt: true });
@@ -1008,6 +1029,8 @@ export const timeClockAdjustmentRequestFormSchema = createInsertSchema(timeClock
 export type Organization = typeof organizations.$inferSelect;
 export type ReferralPartner = typeof referralPartners.$inferSelect;
 export type InsertReferralPartner = z.infer<typeof insertReferralPartnerSchema>;
+export type PromoCampaign = typeof promoCampaigns.$inferSelect;
+export type InsertPromoCampaign = z.infer<typeof insertPromoCampaignSchema>;
 export type User = typeof users.$inferSelect;
 export type AppNotification = typeof notifications.$inferSelect;
 export type PushSubscriptionRecord = typeof pushSubscriptions.$inferSelect;

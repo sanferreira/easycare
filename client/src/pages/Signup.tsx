@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import {
@@ -56,7 +56,27 @@ type SignupResponse = {
   redirectPath?: string;
   trialDays: number;
   paymentMethod: "stripe";
+  promo?: {
+    key: string;
+    firstMonthPriceCents: number;
+    firstMonthPriceLabel: string;
+    regularPriceCents: number | null;
+    regularPriceLabel: string | null;
+    remaining: number;
+    limit: number;
+  } | null;
   user?: unknown;
+};
+
+type PublicPromoStatus = {
+  active: boolean;
+  campaignActive: boolean;
+  remaining: number;
+  limit: number;
+  firstMonthPriceCents: number;
+  firstMonthPriceLabel: string;
+  regularPriceCents: number | null;
+  regularPriceLabel: string | null;
 };
 
 const inputClassName =
@@ -101,9 +121,23 @@ export default function Signup() {
   const { toast } = useToast();
   const [, setLocation] = useLocation();
   const [referralCode, setReferralCode] = useState("");
+  const promoQuery = useQuery<PublicPromoStatus>({
+    queryKey: ["/api/public/promo-status"],
+    queryFn: async () => {
+      const res = await fetch("/api/public/promo-status", { credentials: "include" });
+      if (!res.ok) throw new Error("Erro ao carregar promoção.");
+      return res.json();
+    },
+    staleTime: 30_000,
+  });
+  const promoActive = Boolean(promoQuery.data?.active);
   const supportUrl = useMemo(
-    () => buildSupportWhatsappUrl("Olá! Quero ajuda para começar meu teste grátis do EasyCare."),
-    [],
+    () => buildSupportWhatsappUrl(
+      promoActive
+        ? "Olá! Quero começar no EasyCare com a oferta de R$1 no primeiro mês."
+        : "Olá! Quero ajuda para começar meu teste grátis do EasyCare.",
+    ),
+    [promoActive],
   );
 
   useEffect(() => {
@@ -149,11 +183,18 @@ export default function Signup() {
       if (data.user) {
         queryClient.setQueryData(["auth-user"], data.user);
       }
-      toast({
-        title: "Teste grátis liberado",
-        description: `Seus ${data.trialDays} dias já começaram. Bem-vindo ao EasyCare.`,
-      });
-      setLocation(data.redirectPath || "/onboarding");
+      if (data.promo) {
+        toast({
+          title: "Conta criada — ative com R$1",
+          description: `1º mês por ${data.promo.firstMonthPriceLabel}${data.promo.regularPriceLabel ? ` · depois ${data.promo.regularPriceLabel}/mês` : ""}. Só cartão.`,
+        });
+      } else {
+        toast({
+          title: "Teste grátis liberado",
+          description: `Seus ${data.trialDays} dias já começaram. Bem-vindo ao EasyCare.`,
+        });
+      }
+      setLocation(data.redirectPath || (data.promo ? "/billing" : "/onboarding"));
     },
     onError: (error: Error) => {
       toast({
@@ -217,20 +258,33 @@ export default function Signup() {
           <section className="min-w-0 max-w-xl">
             <div className="inline-flex items-center gap-2 rounded-md border border-[#22D3EE]/25 bg-white/5 px-3 py-2 text-sm font-extrabold text-[#76DFFF]">
               <ShieldCheck className="h-4 w-4" />
-              7 dias grátis
+              {promoActive
+                ? `1º mês ${promoQuery.data?.firstMonthPriceLabel || "R$ 1,00"} · ${promoQuery.data?.remaining ?? 0} de ${promoQuery.data?.limit ?? 50} vagas`
+                : "7 dias grátis"}
             </div>
             <h1 className="mt-6 max-w-full break-words text-3xl font-extrabold leading-tight tracking-normal text-white sm:text-5xl">
               Cadastre sua instituição e comece hoje.
             </h1>
             <p className="mt-5 max-w-full break-words text-base leading-8 text-white/68 sm:text-lg">
-              Informe os dados, escolha se prefere pagar com cartão ou boleto depois do teste e entre no sistema na hora. Sem cobrança nos primeiros 7 dias.
+              {promoActive
+                ? `Oferta limitada: ${promoQuery.data?.firstMonthPriceLabel || "R$ 1,00"} no 1º mês${promoQuery.data?.regularPriceLabel ? `, depois ${promoQuery.data.regularPriceLabel}/mês` : ""}. Pagamento só no cartão. Cancele quando quiser · sem fidelidade.`
+                : "Informe os dados, escolha se prefere pagar com cartão ou boleto depois do teste e entre no sistema na hora. Sem cobrança nos primeiros 7 dias."}
             </p>
             <div className="mt-8 grid gap-3 text-sm font-semibold text-white/72">
-              {[
-                "Acesso liberado imediatamente após o cadastro.",
-                "Cartão ou boleto — você escolhe como pagar depois.",
-                "Suporte pelo WhatsApp durante a implantação.",
-              ].map((item) => (
+              {(promoActive
+                ? [
+                    "Sem trial — ative com R$1 no cartão para liberar o acesso.",
+                    promoQuery.data?.regularPriceLabel
+                      ? `A partir do 2º mês: ${promoQuery.data.regularPriceLabel}/mês.`
+                      : "A partir do 2º mês cobra o valor cheio do plano.",
+                    "Cancele quando quiser · sem fidelidade.",
+                  ]
+                : [
+                    "Acesso liberado imediatamente após o cadastro.",
+                    "Cartão ou boleto — você escolhe como pagar depois.",
+                    "Suporte pelo WhatsApp durante a implantação.",
+                  ]
+              ).map((item) => (
                 <span key={item} className="inline-flex items-center gap-2">
                   <CheckCircle2 className="h-4 w-4 text-[#22D3EE]" />
                   {item}
@@ -253,10 +307,20 @@ export default function Signup() {
               <div className="h-1 bg-[linear-gradient(90deg,#0B5CAB_0%,#11C5D9_52%,#5F5CFF_100%)]" />
               <div className="p-6 sm:p-8">
                 <div className="mb-6">
-                  <h2 className="text-2xl font-extrabold tracking-normal text-[#25314B]">Começar teste grátis</h2>
+                  <h2 className="text-2xl font-extrabold tracking-normal text-[#25314B]">
+                    {promoActive ? "Começar com R$1 no 1º mês" : "Começar teste grátis"}
+                  </h2>
                   <p className="mt-2 max-w-full break-words text-sm leading-6 text-[#65758B]">
-                    Preencha os dados e escolha a forma de pagamento para depois do trial.
+                    {promoActive
+                      ? `Preencha os dados. Depois do cadastro você ativa no cartão por ${promoQuery.data?.firstMonthPriceLabel || "R$ 1,00"} (restam ${promoQuery.data?.remaining ?? 0} vagas).`
+                      : "Preencha os dados e escolha a forma de pagamento para depois do trial."}
                   </p>
+                  {promoActive ? (
+                    <div className="mt-3 inline-flex items-center gap-2 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800">
+                      <CreditCard className="h-3.5 w-3.5" />
+                      Cancele quando quiser · sem fidelidade
+                    </div>
+                  ) : null}
                   {referralCode ? (
                     <div className="mt-3 inline-flex items-center gap-2 rounded-md border border-[#0B5CAB]/20 bg-[#0B5CAB]/8 px-3 py-1.5 text-xs font-semibold text-[#0B5CAB]">
                       <Sparkles className="h-3.5 w-3.5" />

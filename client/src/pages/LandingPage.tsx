@@ -1,5 +1,6 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { Link } from "wouter";
+import { useQuery } from "@tanstack/react-query";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import {
@@ -16,6 +17,7 @@ import {
   CreditCard,
   ExternalLink,
   FileText,
+  Gift,
   HeartHandshake,
   Home,
   LockKeyhole,
@@ -31,7 +33,33 @@ import {
 import { Button } from "@/components/ui/button";
 import { buildSupportWhatsappUrl, supportWhatsappDisplay } from "@/lib/contact";
 
-const supportWhatsappUrl = buildSupportWhatsappUrl("Olá! Quero conhecer o EasyCare e começar meu teste grátis.");
+type PublicPromoStatus = {
+  active: boolean;
+  remaining: number;
+  limit: number;
+  firstMonthPriceLabel: string;
+  regularPriceLabel: string | null;
+};
+
+type PublicPlan = {
+  id: "monthly" | "semiannual" | "annual";
+  name: string;
+  configured: boolean;
+  patientLimit: number;
+  amount: number | null;
+  currency: string;
+  interval: string;
+  intervalCount: number;
+  formattedAmount: string | null;
+};
+
+type PublicPlansResponse = {
+  plans: PublicPlan[];
+  savingsByPlan: {
+    semiannual: { percent: number | null; formattedMonthlyEquivalent: string | null } | null;
+    annual: { percent: number | null; formattedMonthlyEquivalent: string | null } | null;
+  };
+};
 
 type CardItem = {
   title: string;
@@ -57,7 +85,7 @@ const navItems = [
   ["Mídia", "#midia"],
   ["Acessos", "#acessos"],
   ["Segmentos", "#segmentos"],
-  ["Plano", "#plano"],
+  ["Planos", "#plano"],
   ["Pagamento", "#pagamento"],
   ["FAQ", "#faq"],
 ];
@@ -358,12 +386,6 @@ const segmentCards: CardItem[] = [
   },
 ];
 
-const paymentSteps = [
-  "O cliente cadastra a própria instituição e escolhe cartão ou boleto.",
-  "O teste de 7 dias é liberado na hora, sem depender do pagamento.",
-  "Depois do trial, a cobrança segue por cartão (Stripe) ou boleto com a equipe EasyCare.",
-];
-
 const planFeatures = [
   "Pacientes, familiares e portal da família",
   "Prontuário, medicações e ocorrências",
@@ -373,32 +395,51 @@ const planFeatures = [
   "Auditoria de acessos e alterações importantes",
 ];
 
-const faqs = [
-  {
-    question: "Meus dados e os dados dos pacientes ficam seguros?",
-    answer: "Sim. O EasyCare trabalha com acesso por perfil, sessões protegidas e rotina de auditoria para registros importantes. Dados de cartão ficam na Stripe; boleto é tratado com a equipe comercial. O EasyCare guarda o status do acesso e da assinatura.",
-  },
-  {
-    question: "O EasyCare ajuda na LGPD?",
-    answer: "Ajuda na organização e rastreabilidade: permissões por função, histórico de alterações e separação entre acesso da equipe, gestor e família. A adequação final depende também dos processos internos da instituição.",
-  },
-  {
-    question: "O teste grátis cobra algo no começo?",
-    answer: "Não. Você cadastra a instituição, escolhe se prefere pagar com cartão ou boleto depois, e já entra com 7 dias grátis. A cobrança só acontece após o período de teste.",
-  },
-  {
-    question: "Posso cancelar quando quiser?",
-    answer: "Sim. No plano mensal, o cancelamento é livre. Nos planos semestral e anual, o acesso segue até o fim do período contratado, porque o pagamento é feito à vista com desconto.",
-  },
-  {
-    question: "Tem suporte para implantação?",
-    answer: "Sim. O cadastro é self-service, mas o suporte acompanha a ativação pelo WhatsApp para ajudar em plano, cobrança, equipe, pacientes, ponto eletrônico e portal da família.",
-  },
-  {
-    question: "Todos os planos têm os mesmos recursos?",
-    answer: "Sim. A diferença está no período contratado, na economia e no limite de pacientes. Mensal libera até 30 pacientes, semestral até 40 e anual até 60.",
-  },
-];
+function buildPaymentSteps(promoActive: boolean) {
+  if (promoActive) {
+    return [
+      "Cadastre a instituição no site (sem trial enquanto a promo estiver ativa).",
+      "Ative no cartão com R$1 no 1º mês para liberar o acesso.",
+      "A partir do 2º mês cobra o valor cheio. Cancele quando quiser · sem fidelidade.",
+    ];
+  }
+  return [
+    "O cliente cadastra a própria instituição e escolhe cartão ou boleto.",
+    "O teste de 7 dias é liberado na hora, sem depender do pagamento.",
+    "Depois do trial, a cobrança segue por cartão (Stripe) ou boleto com a equipe EasyCare.",
+  ];
+}
+
+function buildFaqs(promoActive: boolean, promoLabel: string) {
+  return [
+    {
+      question: "Meus dados e os dados dos pacientes ficam seguros?",
+      answer: "Sim. O EasyCare trabalha com acesso por perfil, sessões protegidas e rotina de auditoria para registros importantes. Dados de cartão ficam na Stripe; boleto é tratado com a equipe comercial. O EasyCare guarda o status do acesso e da assinatura.",
+    },
+    {
+      question: "O EasyCare ajuda na LGPD?",
+      answer: "Ajuda na organização e rastreabilidade: permissões por função, histórico de alterações e separação entre acesso da equipe, gestor e família. A adequação final depende também dos processos internos da instituição.",
+    },
+    {
+      question: promoActive ? "A promoção de R$1 cobra no começo?" : "O teste grátis cobra algo no começo?",
+      answer: promoActive
+        ? `Sim, só ${promoLabel} no 1º mês no cartão — isso libera o acesso. Sem trial de 7 dias enquanto a promoção tiver vagas. Depois do 1º mês, cobra o valor cheio do plano.`
+        : "Não. Você cadastra a instituição, escolhe se prefere pagar com cartão ou boleto depois, e já entra com 7 dias grátis. A cobrança só acontece após o período de teste.",
+    },
+    {
+      question: "Posso cancelar quando quiser?",
+      answer: "Sim. No plano mensal, o cancelamento é livre (sem fidelidade). Nos planos semestral e anual, o acesso segue até o fim do período contratado, porque o pagamento é feito à vista com desconto.",
+    },
+    {
+      question: "Tem suporte para implantação?",
+      answer: "Sim. O cadastro é self-service, mas o suporte acompanha a ativação pelo WhatsApp para ajudar em plano, cobrança, equipe, pacientes, ponto eletrônico e portal da família.",
+    },
+    {
+      question: "Todos os planos têm os mesmos recursos?",
+      answer: "Sim. A diferença está no período contratado, na economia e no limite de pacientes. Mensal libera até 30 pacientes, semestral até 40 e anual até 60.",
+    },
+  ];
+}
 
 function EasyCareLogo() {
   return (
@@ -408,15 +449,29 @@ function EasyCareLogo() {
   );
 }
 
-function TrialCtaPanel() {
+function TrialCtaPanel({
+  promoActive,
+  ctaLabel,
+}: {
+  promoActive: boolean;
+  ctaLabel: string;
+}) {
+  const steps = promoActive
+    ? [
+        ["1", "Cadastre a instituição no site."],
+        ["2", "Ative no cartão com R$1 no 1º mês."],
+        ["3", "Acesso liberado — cancele quando quiser."],
+      ]
+    : [
+        ["1", "Cadastre a instituição e escolha cartão ou boleto."],
+        ["2", "O teste de 7 dias é liberado na hora."],
+        ["3", "Entre no sistema e configure a rotina da operação."],
+      ];
+
   return (
     <div className="rounded-md border border-[#D8E7F5] bg-white p-5 shadow-sm sm:p-6">
       <div className="grid gap-4">
-        {[
-          ["1", "Cadastre a instituição e escolha cartão ou boleto."],
-          ["2", "O teste de 7 dias é liberado na hora."],
-          ["3", "Entre no sistema e configure a rotina da operação."],
-        ].map(([step, text]) => (
+        {steps.map(([step, text]) => (
           <div key={step} className="grid grid-cols-[40px_1fr] gap-3 rounded-md bg-[#F7FBFC] p-4">
             <span className="flex h-10 w-10 items-center justify-center rounded-md bg-[#0B5CAB] text-sm font-extrabold text-white">
               {step}
@@ -427,7 +482,7 @@ function TrialCtaPanel() {
       </div>
       <Button asChild className="mt-5 h-12 w-full rounded-md bg-[#0B5CAB] text-white hover:bg-[#084B8A]">
         <Link href="/signup">
-          Começar teste grátis
+          {ctaLabel}
           <ArrowRight className="h-4 w-4" />
         </Link>
       </Button>
@@ -782,6 +837,81 @@ function MediaSection() {
 }
 
 export default function LandingPage() {
+  const promoQuery = useQuery<PublicPromoStatus>({
+    queryKey: ["/api/public/promo-status"],
+    queryFn: async () => {
+      const res = await fetch("/api/public/promo-status");
+      if (!res.ok) throw new Error("Erro ao carregar promoção.");
+      return res.json();
+    },
+    staleTime: 30_000,
+  });
+  const plansQuery = useQuery<PublicPlansResponse>({
+    queryKey: ["/api/public/plans"],
+    queryFn: async () => {
+      const res = await fetch("/api/public/plans");
+      if (!res.ok) throw new Error("Erro ao carregar planos.");
+      return res.json();
+    },
+    staleTime: 60_000,
+  });
+
+  const promoActive = Boolean(promoQuery.data?.active);
+  const promoLabel = promoQuery.data?.firstMonthPriceLabel || "R$ 1,00";
+  const monthlyPlan = plansQuery.data?.plans.find((plan) => plan.id === "monthly");
+  const semiannualPlan = plansQuery.data?.plans.find((plan) => plan.id === "semiannual");
+  const annualPlan = plansQuery.data?.plans.find((plan) => plan.id === "annual");
+  const regularMonthlyLabel = monthlyPlan?.formattedAmount || promoQuery.data?.regularPriceLabel || null;
+  const ctaLabel = promoActive ? `Começar por ${promoLabel}` : "Começar teste grátis";
+  const supportWhatsappUrl = useMemo(
+    () => buildSupportWhatsappUrl(
+      promoActive
+        ? "Olá! Quero conhecer o EasyCare e a promoção de R$1 no primeiro mês."
+        : "Olá! Quero conhecer o EasyCare e começar meu teste grátis.",
+    ),
+    [promoActive],
+  );
+  const paymentSteps = useMemo(() => buildPaymentSteps(promoActive), [promoActive]);
+  const faqs = useMemo(() => buildFaqs(promoActive, promoLabel), [promoActive, promoLabel]);
+
+  const pricingCards = [
+    {
+      id: "monthly",
+      name: "Mensal",
+      patients: monthlyPlan?.patientLimit ?? 30,
+      price: monthlyPlan?.formattedAmount,
+      hint: "Cobrança mês a mês",
+      savings: null as string | null,
+      featured: true,
+    },
+    {
+      id: "semiannual",
+      name: "Semestral",
+      patients: semiannualPlan?.patientLimit ?? 40,
+      price: semiannualPlan?.formattedAmount,
+      hint: plansQuery.data?.savingsByPlan.semiannual?.formattedMonthlyEquivalent
+        ? `≈ ${plansQuery.data.savingsByPlan.semiannual.formattedMonthlyEquivalent}/mês`
+        : "Pagamento à vista no período",
+      savings: plansQuery.data?.savingsByPlan.semiannual?.percent
+        ? `${plansQuery.data.savingsByPlan.semiannual.percent}% off vs mensal`
+        : null,
+      featured: false,
+    },
+    {
+      id: "annual",
+      name: "Anual",
+      patients: annualPlan?.patientLimit ?? 60,
+      price: annualPlan?.formattedAmount,
+      hint: plansQuery.data?.savingsByPlan.annual?.formattedMonthlyEquivalent
+        ? `≈ ${plansQuery.data.savingsByPlan.annual.formattedMonthlyEquivalent}/mês`
+        : "Pagamento à vista no período",
+      savings: plansQuery.data?.savingsByPlan.annual?.percent
+        ? `${plansQuery.data.savingsByPlan.annual.percent}% off vs mensal`
+        : null,
+      featured: false,
+    },
+  ];
+
   return (
     <div className="min-h-screen bg-white text-[#05203C]">
       <header className="sticky top-0 z-50 border-b border-[#D8E7F5] bg-white/95 backdrop-blur">
@@ -805,13 +935,27 @@ export default function LandingPage() {
               <Link href="/login">Entrar</Link>
             </Button>
             <Button asChild className="hidden h-10 rounded-md bg-[#0B5CAB] px-4 text-white hover:bg-[#084B8A] sm:inline-flex">
-              <Link href="/signup">Teste grátis</Link>
+              <Link href="/signup">{promoActive ? `R$1 no 1º mês` : "Teste grátis"}</Link>
             </Button>
           </div>
         </div>
       </header>
 
       <main>
+        {promoActive ? (
+          <div className="border-b border-emerald-200 bg-emerald-50 px-5 py-2.5 text-center text-sm font-semibold text-emerald-900 sm:px-8">
+            <span className="inline-flex flex-wrap items-center justify-center gap-2">
+              <Gift className="h-4 w-4" />
+              Promo limitada: {promoLabel} no 1º mês
+              {regularMonthlyLabel ? ` · depois ${regularMonthlyLabel}/mês` : ""}
+              {" · "}
+              restam {promoQuery.data?.remaining ?? 0} de {promoQuery.data?.limit ?? 50} vagas
+              {" · "}
+              Cancele quando quiser
+            </span>
+          </div>
+        ) : null}
+
         <section className="relative isolate overflow-hidden border-b border-[#D8E7F5] bg-white">
           <img
             src="/landing/easycare-hero.png"
@@ -829,9 +973,11 @@ export default function LandingPage() {
           />
           <div className="mx-auto flex min-h-[540px] max-w-7xl items-center px-5 py-16 sm:px-8 lg:min-h-[610px]">
             <div className="w-full min-w-0 max-w-2xl">
-              {/* <div className="mb-5 inline-flex rounded-md border border-[#BDE3F6] bg-white/85 px-3 py-2 text-sm font-extrabold text-[#0B5CAB]">
-                ILPI, casa de repouso e home care
-              </div> */}
+              {promoActive ? (
+                <div className="mb-5 inline-flex rounded-md border border-emerald-200 bg-emerald-50/90 px-3 py-2 text-sm font-extrabold text-emerald-800">
+                  1º mês por {promoLabel} · sem fidelidade
+                </div>
+              ) : null}
               <h1 className="max-w-[20rem] break-words text-3xl font-extrabold leading-tight tracking-normal text-[#05203C] sm:max-w-2xl sm:text-5xl lg:text-6xl">
                 Menos planilha. Mais controle da rotina.
               </h1>
@@ -841,7 +987,7 @@ export default function LandingPage() {
               <div className="mt-8 flex flex-col gap-3 sm:flex-row">
                 <Button asChild className="h-12 w-full rounded-md bg-[#0B5CAB] px-6 text-white hover:bg-[#084B8A] sm:w-auto">
                   <Link href="/signup">
-                    Começar teste grátis
+                    {ctaLabel}
                     <ArrowRight className="h-4 w-4" />
                   </Link>
                 </Button>
@@ -853,7 +999,10 @@ export default function LandingPage() {
                 </Button>
               </div>
               <div className="mt-7 grid max-w-full gap-3 text-sm font-semibold text-[#53657A] sm:flex sm:flex-wrap">
-                {["Sem instalação", "Acesso por perfil", "Pagamento integrado"].map((item) => (
+                {(promoActive
+                  ? ["Só cartão no 1º mês", "Cancele quando quiser", "Mesmos recursos em todos os planos"]
+                  : ["Sem instalação", "Acesso por perfil", "Pagamento integrado"]
+                ).map((item) => (
                   <span key={item} className="inline-flex items-center gap-2">
                     <CheckCircle2 className="h-4 w-4 text-[#24A148]" />
                     {item}
@@ -975,46 +1124,90 @@ export default function LandingPage() {
         </section>
 
         <section id="plano" className="bg-white px-5 py-16 sm:px-8 lg:py-20">
-          <div className="mx-auto grid max-w-7xl gap-10 lg:grid-cols-[0.85fr_1.15fr] lg:items-center">
-            <div>
-              <SectionHeading
-                eyebrow="Plano"
-                title="Planos para cada tamanho de operação."
-                text="Escolha mensal, semestral ou anual, todos com 7 dias grátis e acesso completo. Depois do teste, pague com cartão ou boleto."
-              />
-              <div className="mt-7 flex flex-col gap-3 sm:flex-row">
-                <Button asChild className="h-12 rounded-md bg-[#0B5CAB] px-6 text-white hover:bg-[#084B8A]">
-                  <Link href="/signup">
-                    Ativar 7 dias grátis
-                    <ArrowRight className="h-4 w-4" />
-                  </Link>
-                </Button>
-                <Button asChild variant="outline" className="h-12 rounded-md border-[#B8CBE0] px-6 text-[#05203C]">
-                  <a href={supportWhatsappUrl} target="_blank" rel="noreferrer">Tirar dúvida no WhatsApp</a>
-                </Button>
-              </div>
-            </div>
-            <div className="rounded-md border border-[#D8E7F5] bg-[#F7FBFC] p-5 shadow-sm sm:p-6">
-              <div className="rounded-md border border-[#CBE4FA] bg-white p-5">
-                <p className="text-sm font-extrabold uppercase text-[#0B5CAB]">EasyCare assinatura</p>
-                <div className="mt-4 flex flex-wrap items-end gap-3">
-                  <h3 className="text-4xl font-extrabold tracking-normal text-[#05203C]">7 dias grátis</h3>
-                  <span className="mb-1 rounded-md bg-[#EAF5FF] px-2 py-1 text-xs font-bold text-[#0B5CAB]">
-                    sem cobrança inicial
-                  </span>
-                </div>
-                <p className="mt-3 text-sm leading-6 text-[#53657A]">
-                  Mensal para até 30 pacientes, semestral para até 40 e anual para até 60. No cadastro você já entra no teste; cartão ou boleto ficam para depois.
-                </p>
-                <div className="mt-5 grid gap-2">
-                  {planFeatures.map((feature) => (
-                    <span key={feature} className="flex items-center gap-2 text-sm font-semibold text-[#30465F]">
-                      <CheckCircle2 className="h-4 w-4 text-[#24A148]" />
-                      {feature}
+          <div className="mx-auto max-w-7xl">
+            <SectionHeading
+              eyebrow="Planos"
+              title="Planos para cada tamanho de operação."
+              text={
+                promoActive
+                  ? `Todos com os mesmos recursos. Na promo, o mensal sai por ${promoLabel} no 1º mês${regularMonthlyLabel ? ` (depois ${regularMonthlyLabel}/mês)` : ""}. Cancele quando quiser.`
+                  : "Escolha mensal, semestral ou anual — todos com 7 dias grátis e acesso completo. Depois do teste, pague com cartão ou boleto."
+              }
+              centered
+            />
+
+            <div className="mt-10 grid gap-5 lg:grid-cols-3">
+              {pricingCards.map((card) => (
+                <article
+                  key={card.id}
+                  className={`rounded-md border p-5 shadow-sm sm:p-6 ${
+                    card.featured
+                      ? "border-[#0B5CAB] bg-[#F7FBFC] ring-1 ring-[#0B5CAB]/20"
+                      : "border-[#D8E7F5] bg-white"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-sm font-extrabold uppercase text-[#0B5CAB]">{card.name}</p>
+                    {card.savings ? (
+                      <span className="rounded-md bg-[#EAF5FF] px-2 py-1 text-[11px] font-bold text-[#0B5CAB]">
+                        {card.savings}
+                      </span>
+                    ) : card.featured && promoActive ? (
+                      <span className="rounded-md bg-emerald-100 px-2 py-1 text-[11px] font-bold text-emerald-800">
+                        Promo 1º mês
+                      </span>
+                    ) : null}
+                  </div>
+
+                  {card.featured && promoActive ? (
+                    <div className="mt-4">
+                      <p className="text-sm font-semibold text-[#53657A]">
+                        De <span className="line-through">{regularMonthlyLabel || "—"}</span>
+                      </p>
+                      <div className="mt-1 flex flex-wrap items-end gap-2">
+                        <h3 className="text-4xl font-extrabold tracking-normal text-[#05203C]">{promoLabel}</h3>
+                        <span className="mb-1 text-sm font-bold text-[#53657A]">no 1º mês</span>
+                      </div>
+                      <p className="mt-2 text-sm text-[#53657A]">
+                        Depois {regularMonthlyLabel || "valor cheio"}/mês · até {card.patients} pacientes
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="mt-4">
+                      <div className="flex flex-wrap items-end gap-2">
+                        <h3 className="text-4xl font-extrabold tracking-normal text-[#05203C]">
+                          {card.price || (plansQuery.isLoading ? "…" : "Sob consulta")}
+                        </h3>
+                      </div>
+                      <p className="mt-2 text-sm text-[#53657A]">
+                        {card.hint} · até {card.patients} pacientes
+                      </p>
+                    </div>
+                  )}
+
+                  <div className="mt-5 grid gap-2">
+                    {planFeatures.slice(0, 4).map((feature) => (
+                      <span key={feature} className="flex items-center gap-2 text-sm font-semibold text-[#30465F]">
+                        <CheckCircle2 className="h-4 w-4 shrink-0 text-[#24A148]" />
+                        {feature}
+                      </span>
+                    ))}
+                    <span className="flex items-center gap-2 text-sm font-semibold text-[#30465F]">
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-[#24A148]" />
+                      Todos os módulos inclusos
                     </span>
-                  ))}
-                </div>
-              </div>
+                  </div>
+
+                  <Button asChild className="mt-6 h-11 w-full rounded-md bg-[#0B5CAB] text-white hover:bg-[#084B8A]">
+                    <Link href="/signup">{ctaLabel}</Link>
+                  </Button>
+                  {card.featured && promoActive ? (
+                    <p className="mt-3 text-center text-xs font-semibold text-[#53657A]">
+                      Restam {promoQuery.data?.remaining ?? 0} de {promoQuery.data?.limit ?? 50} vagas · só cartão
+                    </p>
+                  ) : null}
+                </article>
+              ))}
             </div>
           </div>
         </section>
@@ -1024,14 +1217,16 @@ export default function LandingPage() {
             <div>
               <p className="text-sm font-extrabold uppercase text-[#86D7FF]">Pagamento e acesso</p>
               <h2 className="mt-3 text-3xl font-extrabold leading-tight tracking-normal text-white sm:text-4xl">
-                Teste agora. Pague depois.
+                {promoActive ? "Pague R$1 e comece agora." : "Teste agora. Pague depois."}
               </h2>
               <p className="mt-4 text-base leading-7 text-white/72">
-                O acesso começa no cadastro. Depois do trial, cartão ou boleto mantêm a assinatura em dia.
+                {promoActive
+                  ? "Enquanto a promo tiver vagas, o acesso libera após o pagamento de R$1 no cartão. Sem fidelidade."
+                  : "O acesso começa no cadastro. Depois do trial, cartão ou boleto mantêm a assinatura em dia."}
               </p>
               <Button asChild className="mt-7 h-12 rounded-md bg-white px-6 text-[#05203C] hover:bg-[#EAF5FF]">
                 <Link href="/signup">
-                  Começar 7 dias grátis
+                  {ctaLabel}
                   <ArrowRight className="h-4 w-4" />
                 </Link>
               </Button>
@@ -1081,7 +1276,7 @@ export default function LandingPage() {
               />
               <div className="mt-7 flex flex-col gap-3 sm:flex-row">
                 <Button asChild className="h-12 rounded-md bg-[#0B5CAB] px-6 text-white hover:bg-[#084B8A]">
-                  <Link href="/signup">Começar teste grátis</Link>
+                  <Link href="/signup">{ctaLabel}</Link>
                 </Button>
                 <Button asChild variant="outline" className="h-12 rounded-md border-[#B8CBE0] px-6 text-[#05203C]">
                   <Link href="/login">Já sou cliente</Link>
@@ -1094,15 +1289,30 @@ export default function LandingPage() {
         <section id="teste" className="bg-[#EAF5FF] px-5 py-16 sm:px-8 lg:py-20">
           <div className="mx-auto grid max-w-7xl gap-10 lg:grid-cols-[0.9fr_1.1fr] lg:items-center">
             <div>
-              <p className="text-sm font-extrabold uppercase text-[#0B5CAB]">Teste grátis</p>
+              <p className="text-sm font-extrabold uppercase text-[#0B5CAB]">
+                {promoActive ? "Promo R$1" : "Teste grátis"}
+              </p>
               <h2 className="mt-3 text-3xl font-extrabold leading-tight tracking-normal text-[#05203C] sm:text-4xl">
                 Comece com sua própria instituição.
               </h2>
               <p className="mt-4 text-base leading-7 text-[#30465F]">
-                O cadastro é self-service. Você cria a instituição, escolhe cartão ou boleto para depois e já entra com 7 dias grátis.
+                {promoActive
+                  ? `Cadastro self-service. Ative com ${promoLabel} no cartão para liberar o acesso${regularMonthlyLabel ? `; depois ${regularMonthlyLabel}/mês` : ""}. Sem fidelidade.`
+                  : "O cadastro é self-service. Você cria a instituição, escolhe cartão ou boleto para depois e já entra com 7 dias grátis."}
               </p>
               <div className="mt-7 grid gap-3 text-sm font-semibold text-[#30465F]">
-                {["7 dias grátis liberados na hora", "Cartão ou boleto após o teste", "Suporte pelo WhatsApp na implantação"].map((item) => (
+                {(promoActive
+                  ? [
+                      `${promoLabel} no 1º mês (só cartão)`,
+                      "Cancele quando quiser · sem fidelidade",
+                      "Suporte pelo WhatsApp na implantação",
+                    ]
+                  : [
+                      "7 dias grátis liberados na hora",
+                      "Cartão ou boleto após o teste",
+                      "Suporte pelo WhatsApp na implantação",
+                    ]
+                ).map((item) => (
                   <span key={item} className="inline-flex items-center gap-2">
                     <CheckCircle2 className="h-4 w-4 text-[#24A148]" />
                     {item}
@@ -1119,7 +1329,7 @@ export default function LandingPage() {
                 Suporte: {supportWhatsappDisplay}
               </a>
             </div>
-            <TrialCtaPanel />
+            <TrialCtaPanel promoActive={promoActive} ctaLabel={ctaLabel} />
           </div>
         </section>
 
@@ -1140,11 +1350,15 @@ export default function LandingPage() {
             <div className="mt-7 flex flex-col items-center justify-center gap-3 rounded-md border border-[#D8E7F5] bg-[#F7FBFC] p-5 text-center sm:flex-row sm:justify-between sm:text-left">
               <div>
                 <p className="text-base font-extrabold text-[#05203C]">Ficou alguma dúvida antes de cadastrar?</p>
-                <p className="mt-1 text-sm leading-6 text-[#53657A]">Fale direto com o suporte ou comece o teste grátis pelo cadastro self-service.</p>
+                <p className="mt-1 text-sm leading-6 text-[#53657A]">
+                  {promoActive
+                    ? "Fale com o suporte ou comece pela promoção de R$1 no cadastro."
+                    : "Fale direto com o suporte ou comece o teste grátis pelo cadastro self-service."}
+                </p>
               </div>
               <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
                 <Button asChild className="h-11 rounded-md bg-[#0B5CAB] px-5 text-white hover:bg-[#084B8A]">
-                  <Link href="/signup">Começar teste grátis</Link>
+                  <Link href="/signup">{ctaLabel}</Link>
                 </Button>
                 <Button asChild variant="outline" className="h-11 rounded-md border-[#B8CBE0] px-5 text-[#05203C]">
                   <a href={supportWhatsappUrl} target="_blank" rel="noreferrer">WhatsApp</a>
@@ -1164,7 +1378,7 @@ export default function LandingPage() {
             </p>
             <div className="mt-9 flex flex-col justify-center gap-3 sm:flex-row">
               <Button asChild className="h-12 rounded-md bg-[#0B5CAB] px-6 text-white hover:bg-[#084B8A]">
-                <Link href="/signup">Começar teste grátis</Link>
+                <Link href="/signup">{ctaLabel}</Link>
               </Button>
               <Button asChild variant="outline" className="h-12 rounded-md border-[#B8CBE0] px-6 text-[#05203C]">
                 <a href={supportWhatsappUrl} target="_blank" rel="noreferrer">Falar no WhatsApp</a>

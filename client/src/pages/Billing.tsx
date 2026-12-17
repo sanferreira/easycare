@@ -62,6 +62,17 @@ type BillingStatus = {
   hasStripeCustomer: boolean;
   checkoutConfigured: boolean;
   portalConfigured: boolean;
+  promoOffer?: {
+    key: string;
+    pending: boolean;
+    firstMonthPriceCents: number;
+    firstMonthPriceLabel: string;
+    regularPriceCents: number | null;
+    regularPriceLabel: string | null;
+    remaining: number;
+    limit: number;
+    cardOnly: boolean;
+  } | null;
 };
 
 type BillingAccessState = "active" | "trialing" | "grace_period" | "manual_boleto" | "manual_access" | "vitalicio" | "cancel_scheduled" | "restricted" | "inactive";
@@ -356,27 +367,36 @@ export default function Billing() {
       : data?.stripeCancelAtPeriodEnd
         ? `Encerra em ${cancelAt ?? periodEnd ?? "breve"}`
         : manualAccessEnd ?? periodEnd ?? `Tolerância: ${data?.paymentGraceDays ?? 10} dias`;
+  const promoOffer = data?.promoOffer;
   const pageTitle = isLifetime
     ? "Acesso vitalício liberado"
     : isRestricted
-      ? "Ative o acesso da sua organização"
+      ? promoOffer
+        ? `Ative com ${promoOffer.firstMonthPriceLabel} no 1º mês`
+        : "Ative o acesso da sua organização"
       : view.title;
   const pageText = isLifetime
     ? "Sua organização tem acesso permanente ao EasyCare, sem cobrança recorrente."
     : isRestricted
-      ? "Escolha um plano e conclua a ativação na Stripe (cartão ou boleto). Assim que o pagamento for confirmado, o EasyCare libera o acesso automaticamente."
+      ? promoOffer
+        ? `Oferta especial: ${promoOffer.firstMonthPriceLabel} no primeiro mês${promoOffer.regularPriceLabel ? `, depois ${promoOffer.regularPriceLabel}/mês` : ""}. Pagamento só no cartão. Cancele quando quiser · sem fidelidade.`
+        : "Escolha um plano e conclua a ativação na Stripe (cartão ou boleto). Assim que o pagamento for confirmado, o EasyCare libera o acesso automaticamente."
       : view.text;
   const activationTitle = isLifetime
     ? "Acesso vitalício"
     : isRestricted
-      ? "Ative sua assinatura"
+      ? promoOffer
+        ? `1º mês por ${promoOffer.firstMonthPriceLabel}`
+        : "Ative sua assinatura"
       : data?.stripeCancelAtPeriodEnd
         ? "Acesso liberado até o encerramento"
         : "Acesso liberado para sua organização";
   const activationText = isLifetime
     ? "Não é necessário ativar cobrança. Continue usando o sistema normalmente."
     : isRestricted
-      ? "Escolha o plano e finalize o pagamento com cartão ou boleto na Stripe para continuar usando o EasyCare."
+      ? promoOffer
+        ? `Finalize no cartão por ${promoOffer.firstMonthPriceLabel}. A partir do 2º mês${promoOffer.regularPriceLabel ? ` cobra ${promoOffer.regularPriceLabel}` : " cobra o valor cheio"}. Sem fidelidade.`
+        : "Escolha o plano e finalize o pagamento com cartão ou boleto na Stripe para continuar usando o EasyCare."
       : data?.stripeCancelAtPeriodEnd
         ? "Você pode usar o EasyCare até o fim do período atual. Depois disso, a assinatura não será renovada."
         : "Entre no sistema para continuar a operação ou acompanhe a cobrança pelo portal da Stripe.";
@@ -502,7 +522,9 @@ export default function Billing() {
                       <div className="mt-3 flex items-center gap-2 text-sm font-semibold text-[#405875]">
                         <CheckCircle2 className="h-4 w-4 text-[#059669]" />
                         {isRestricted
-                          ? "Ative com cartão ou boleto na Stripe para continuar após o teste."
+                          ? promoOffer
+                            ? "Ative com cartão (promo R$1). Cancele quando quiser."
+                            : "Ative com cartão ou boleto na Stripe para continuar após o teste."
                           : "Acesso e dados preservados durante o período contratado."}
                       </div>
                     </div>
@@ -537,7 +559,11 @@ export default function Billing() {
                           onClick={openCheckoutTab}
                         >
                           <Gift className="mr-2 h-4 w-4" />
-                          {data?.hasStripeCustomer ? "Regularizar assinatura" : "Ativar assinatura (cartão ou boleto)"}
+                          {data?.hasStripeCustomer
+                            ? "Regularizar assinatura"
+                            : promoOffer
+                              ? `Ativar por ${promoOffer.firstMonthPriceLabel} (cartão)`
+                              : "Ativar assinatura (cartão ou boleto)"}
                           <ArrowRight className="ml-2 h-4 w-4 shrink-0" />
                         </Button>
                         {/* <Button

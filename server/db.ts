@@ -1176,6 +1176,41 @@ export async function ensureDatabaseCompatibility() {
       ON organizations (referral_partner_id);
   `);
 
+  // ===== Promo campaigns (R$1 primeiro mês) =====
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS promo_campaigns (
+      id serial PRIMARY KEY,
+      key text NOT NULL,
+      active boolean NOT NULL DEFAULT false,
+      "limit" integer NOT NULL DEFAULT 50,
+      consumed integer NOT NULL DEFAULT 0,
+      reserved integer NOT NULL DEFAULT 0,
+      activated_at timestamp,
+      stripe_coupon_id text,
+      regular_price_cents integer,
+      created_at timestamp DEFAULT now()
+    );
+  `);
+  await pool.query(`
+    CREATE UNIQUE INDEX IF NOT EXISTS promo_campaigns_key_unique_idx
+      ON promo_campaigns (key);
+  `);
+  await pool.query(`
+    INSERT INTO promo_campaigns (key, active, "limit", consumed, reserved)
+    VALUES ('first_month_1', false, 50, 0, 0)
+    ON CONFLICT (key) DO NOTHING;
+  `);
+  await pool.query(`
+    ALTER TABLE IF EXISTS organizations
+      ADD COLUMN IF NOT EXISTS promo_campaign_key text,
+      ADD COLUMN IF NOT EXISTS promo_reserved_at timestamp,
+      ADD COLUMN IF NOT EXISTS promo_consumed_at timestamp;
+  `);
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS organizations_promo_campaign_idx
+      ON organizations (promo_campaign_key);
+  `);
+
   // ===== Service plans (catálogo editável pela org) =====
   await pool.query(`
     CREATE TABLE IF NOT EXISTS service_plans (

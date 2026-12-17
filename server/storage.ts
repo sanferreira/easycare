@@ -1,4 +1,4 @@
-import { db } from "./db";
+import { db, pool } from "./db";
 import {
   staffDocuments, approvedProcesses, agendaReminders,
   type StaffDocument, type InsertStaffDocument,
@@ -11,9 +11,11 @@ import {
   pharmacyItems, pharmacyLots, pharmacyMovements,
   servicePlans,
   referralPartners,
+  promoCampaigns,
   type User, type InsertUser,
   type Organization, type InsertOrganization,
   type ReferralPartner, type InsertReferralPartner,
+  type PromoCampaign, type InsertPromoCampaign,
   type AppNotification, type InsertNotification,
   type PushSubscriptionRecord, type InsertPushSubscription,
   type AuditLog, type InsertAuditLog,
@@ -317,6 +319,14 @@ export interface IStorage {
   getReferralPartnerByCode(code: string): Promise<ReferralPartner | undefined>;
   createReferralPartner(partner: InsertReferralPartner): Promise<ReferralPartner>;
   updateReferralPartner(id: number, updates: Partial<InsertReferralPartner>): Promise<ReferralPartner>;
+
+  // Promo campaigns
+  getPromoCampaign(key: string): Promise<PromoCampaign | undefined>;
+  ensurePromoCampaign(key: string): Promise<PromoCampaign>;
+  updatePromoCampaign(key: string, updates: Partial<InsertPromoCampaign>): Promise<PromoCampaign>;
+  tryReservePromoSlot(key: string, organizationId: number): Promise<{ ok: boolean; campaign: PromoCampaign }>;
+  consumePromoSlot(key: string, organizationId: number): Promise<{ ok: boolean; campaign: PromoCampaign }>;
+  releasePromoReservation(key: string, organizationId: number): Promise<PromoCampaign | undefined>;
 
   // Users
   getSuperAdminByUsername(username: string): Promise<User | undefined>;
@@ -814,6 +824,138 @@ export class DatabaseStorage implements IStorage {
       .where(eq(referralPartners.id, id))
       .returning();
     return updated;
+  }
+
+  // --- Promo campaigns ---
+  async getPromoCampaign(key: string): Promise<PromoCampaign | undefined> {
+    const normalized = key.trim();
+    if (!normalized) return undefined;
+    const [campaign] = await db.select().from(promoCampaigns).where(eq(promoCampaigns.key, normalized));
+    return campaign;
+  }
+
+  async ensurePromoCampaign(key: string): Promise<PromoCampaign> {
+    const existing = await this.getPromoCampaign(key);
+    if (existing) return existing;
+    const [created] = await db.insert(promoCampaigns).values({
+      key,
+      active: false,
+      limit: 50,
+      consumed: 0,
+      reserved: 0,
+    }).returning();
+    return created;
+  }
+
+  async updatePromoCampaign(key: string, updates: Partial<InsertPromoCampaign>): Promise<PromoCampaign> {
+    const safeUpdates = omitImmutableResourceFields(updates as Record<string, unknown>) as Partial<InsertPromoCampaign>;
+    delete (safeUpdates as { key?: unknown }).key;
+    const [updated] = await db
+      .update(promoCampaigns)
+      .set(safeUpdates)
+      .where(eq(promoCampaigns.key, key))
+      .returning();
+    if (!updated) {
+      throw new Error("Campanha promocional não encontrada.");
+    }
+    return updated;
+  }
+
+  async tryReservePromoSlot(key: string, organizationId: number): Promise<{ ok: boolean; campaign: PromoCampaign }> {
+    const campaign = await this.ensurePromoCampaign(key);
+    const organization = await this.getOrganization(organizationId);
+    if (!organization) {
+      return { ok: false, campaign };
+    }
+    if (organization.promoConsumedAt) {
+      return { ok: false, campaign };
+    }
+    if (organization.promoCampaignKey === key && organization.promoReservedAt) {
+      return { ok: true, campaign };
+    }
+
+    const reserved = await pool.query(
+      `UPDATE promo_campaigns
+       SET reserved = reserved + 1
+       WHERE key = $1
+         AND active = true
+         AND (consumed + reserved) < "limit"
+       RETURNING *`,
+      [key],
+    );
+    if ((reserved.rowCount ?? 0) < 1) {
+      return { ok: false, campaign: await this.ensurePromoCampaign(key) };
+    }
+
+    await db.update(organizations).set({
+      promoCampaignKey: key,
+      promoReservedAt: new Date(),
+    }).where(eq(organizations.id, organizationId));
+
+    return { ok: true, campaign: await this.ensurePromoCampaign(key) };
+  }
+
+  async consumePromoSlot(key: string, organizationId: number): Promise<{ ok: boolean; campaign: PromoCampaign }> {
+    const organization = await this.getOrganization(organizationId);
+    const campaign = await this.ensurePromoCampaign(key);
+    if (!organization) return { ok: false, campaign };
+    if (organization.promoConsumedAt) {
+      return { ok: true, campaign };
+    }
+
+    const hadReservation = Boolean(organization.promoReservedAt && organization.promoCampaignKey === key);
+
+    if (hadReservation) {
+      await pool.query(
+        `UPDATE promo_campaigns
+         SET reserved = GREATEST(reserved - 1, 0),
+             consumed = consumed + 1
+         WHERE key = $1`,
+        [key],
+      );
+    } else {
+      const consumed = await pool.query(
+        `UPDATE promo_campaigns
+         SET consumed = consumed + 1
+         WHERE key = $1
+           AND active = true
+           AND consumed < "limit"
+         RETURNING *`,
+        [key],
+      );
+      if ((consumed.rowCount ?? 0) < 1) {
+        return { ok: false, campaign: await this.ensurePromoCampaign(key) };
+      }
+    }
+
+    await db.update(organizations).set({
+      promoCampaignKey: key,
+      promoConsumedAt: new Date(),
+      promoReservedAt: null,
+    }).where(eq(organizations.id, organizationId));
+
+    return { ok: true, campaign: await this.ensurePromoCampaign(key) };
+  }
+
+  async releasePromoReservation(key: string, organizationId: number): Promise<PromoCampaign | undefined> {
+    const organization = await this.getOrganization(organizationId);
+    if (!organization) return this.getPromoCampaign(key);
+    if (organization.promoConsumedAt) return this.getPromoCampaign(key);
+    if (!(organization.promoCampaignKey === key && organization.promoReservedAt)) {
+      return this.getPromoCampaign(key);
+    }
+
+    await pool.query(
+      `UPDATE promo_campaigns
+       SET reserved = GREATEST(reserved - 1, 0)
+       WHERE key = $1`,
+      [key],
+    );
+    await db.update(organizations).set({
+      promoReservedAt: null,
+    }).where(eq(organizations.id, organizationId));
+
+    return this.getPromoCampaign(key);
   }
 
   // --- Users ---
