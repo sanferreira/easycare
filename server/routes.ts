@@ -2158,7 +2158,8 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   });
 
   // Link curto para Checkout hospedado (evita URL da Stripe cortada no WhatsApp/chat).
-  app.get("/pay/:sessionId", async (req, res) => {
+  // Em /api/... para não cair no fallback SPA do static.
+  app.get("/api/public/pay/:sessionId", async (req, res) => {
     try {
       const sessionId = String(req.params.sessionId || "").trim();
       if (!/^cs_(test|live)_[A-Za-z0-9]+$/.test(sessionId)) {

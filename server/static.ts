@@ -17,7 +17,7 @@ export function serveStatic(app: Express) {
     if (req.method !== "GET" && req.method !== "HEAD") {
       return next();
     }
-    if (req.path.startsWith("/api/")) {
+    if (req.path.startsWith("/api/") || req.path.startsWith("/pay/")) {
       return next();
     }
     res.sendFile(path.resolve(distPath, "index.html"));
