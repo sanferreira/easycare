@@ -28,7 +28,7 @@ import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient } from "@/lib/queryClient";
 import { buildSupportWhatsappUrl, supportWhatsappDisplay } from "@/lib/contact";
-import { maskCnpj } from "@/lib/masks";
+import { maskCnpj, maskPhoneBR } from "@/lib/masks";
 
 const signupSchema = z.object({
   organizationName: z.string().trim().min(2, "Informe o nome da instituição."),
@@ -395,7 +395,15 @@ export default function Signup() {
                           <FormItem>
                             <FormLabel className="text-sm font-bold text-[#354258]">WhatsApp</FormLabel>
                             <FormControl>
-                              <Input {...field} className={inputClassName} placeholder="(19) 99999-9999" />
+                              <Input
+                                {...field}
+                                value={field.value ?? ""}
+                                onChange={(event) => field.onChange(maskPhoneBR(event.target.value))}
+                                maxLength={15}
+                                inputMode="tel"
+                                className={inputClassName}
+                                placeholder="(19) 99999-9999"
+                              />
                             </FormControl>
                             <FormMessage />
                           </FormItem>

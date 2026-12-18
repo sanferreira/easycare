@@ -675,10 +675,14 @@ export default function CheckoutPage() {
                   </span>
                   <div>
                     <p className="text-sm font-extrabold text-[#0B5CAB]">
-                      Todos os planos oferecem os mesmos recursos.
+                      {promoOffer
+                        ? "A oferta de R$ 1,00 vale no plano mensal."
+                        : "Todos os planos oferecem os mesmos recursos."}
                     </p>
                     <p className="mt-0.5 text-xs leading-5">
-                      A diferença está no período contratado, na economia e no limite de pacientes: 30 no mensal, 40 no semestral e 60 no anual.
+                      {promoOffer
+                        ? `Até ${monthlyPlan?.patientLimit ?? 30} pacientes. Semestral e anual voltam disponíveis quando a promoção terminar.`
+                        : "A diferença está no período contratado, na economia e no limite de pacientes: 30 no mensal, 40 no semestral e 60 no anual."}
                     </p>
                   </div>
                 </div>
