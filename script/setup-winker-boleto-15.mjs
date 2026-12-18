@@ -3,6 +3,8 @@
  * Uso (na VPS): node script/setup-winker-boleto-15.mjs [--checkout]
  */
 import "dotenv/config";
+import fs from "fs";
+import path from "path";
 import pg from "pg";
 import Stripe from "stripe";
 
@@ -22,6 +24,14 @@ function nextBillingCycleAnchorUnix(dueDay, from = new Date()) {
     anchor.setDate(safeDay);
   }
   return Math.floor(anchor.getTime() / 1000);
+}
+
+function escapeHtml(value) {
+  return String(value)
+    .replaceAll("&", "&amp;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
 }
 
 async function main() {
@@ -112,8 +122,31 @@ async function main() {
 
     if (!session.url || !session.id) throw new Error("Stripe não retornou checkout.");
 
-    console.log("Link curto EasyCare (use este):");
-    console.log(`${baseUrl}/api/public/checkout-redirect?session=${session.id}`);
+    const safeUrl = escapeHtml(session.url);
+    const html = `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta http-equiv="refresh" content="0;url=${safeUrl}" />
+  <title>EasyCare · Pagamento Winker</title>
+  <script>window.location.replace(${JSON.stringify(session.url)});</script>
+</head>
+<body style="font-family:sans-serif;padding:2rem;color:#05203C">
+  <p>Redirecionando para o boleto Stripe…</p>
+  <p><a href="${safeUrl}">Clique aqui se não abrir automaticamente</a></p>
+</body>
+</html>
+`;
+
+    const outDir = path.resolve("dist/public");
+    fs.mkdirSync(outDir, { recursive: true });
+    const outFile = path.join(outDir, "winker-boleto.html");
+    fs.writeFileSync(outFile, html, "utf8");
+
+    console.log("Link EasyCare (use este):");
+    console.log(`${baseUrl}/winker-boleto.html`);
+    console.log("Stripe session:", session.id);
     console.log("billing_cycle_anchor:", new Date(anchor * 1000).toISOString());
   } finally {
     await pool.end();
