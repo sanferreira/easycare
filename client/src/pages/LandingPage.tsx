@@ -397,8 +397,8 @@ function buildPaymentSteps(promoActive: boolean) {
   if (promoActive) {
     return [
       "Cadastre a instituição no site.",
-      "Ative com R$1 no 1º mês para liberar o acesso.",
-      "A partir do 2º mês cobra o valor cheio. Cancele quando quiser, sem fidelidade.",
+      "No plano mensal, ative com R$1 no 1º mês para liberar o acesso.",
+      "A partir do 2º mês cobra o mensal cheio. Semestral e anual cobram o período à vista.",
     ];
   }
   return [
@@ -421,7 +421,7 @@ function buildFaqs(promoActive: boolean, promoLabel: string) {
     {
       question: promoActive ? "A promoção de R$1 cobra no começo?" : "O teste grátis cobra algo no começo?",
       answer: promoActive
-        ? `Sim. ${promoLabel} no 1º mês libera o acesso. Depois cobra o valor cheio do plano, sem fidelidade.`
+        ? `Sim, no plano mensal: ${promoLabel} no 1º mês libera o acesso e depois cobra o mensal cheio. Semestral e anual não entram nessa oferta e cobram o período à vista.`
         : "Não. Você cadastra a instituição, escolhe se prefere pagar com cartão ou boleto depois, e já entra com 7 dias grátis. A cobrança só acontece após o período de teste.",
     },
     {
@@ -1336,7 +1336,7 @@ export default function LandingPage() {
     },
   ];
 
-  const promoHeadline = `Ano novo, cuidado organizado: traga sua operação pro EasyCare por apenas ${promoLabel} no primeiro mês`;
+  const promoHeadline = `Ano novo, cuidado organizado: plano mensal por ${promoLabel} no 1º mês. Semestral e anual no valor cheio`;
 
   return (
     <div className="min-h-screen bg-white text-[#05203C]">
@@ -1409,7 +1409,7 @@ export default function LandingPage() {
             <div className="w-full min-w-0 max-w-2xl">
               {promoActive ? (
                 <div className="mb-5 inline-flex max-w-xl rounded-md border border-emerald-200 bg-emerald-50/90 px-3 py-2 text-sm font-extrabold leading-5 text-emerald-800">
-                  Ano novo, cuidado organizado. 1º mês por {promoLabel}
+                  Ano novo, cuidado organizado. Mensal: 1º mês por {promoLabel}
                 </div>
               ) : null}
               <h1 className="max-w-[20rem] break-words text-3xl font-extrabold leading-tight tracking-normal text-[#05203C] sm:max-w-2xl sm:text-5xl lg:text-6xl">
@@ -1434,7 +1434,7 @@ export default function LandingPage() {
               </div>
               <div className="mt-7 grid max-w-full gap-3 text-sm font-semibold text-[#53657A] sm:flex sm:flex-wrap">
                 {(promoActive
-                  ? [`1º mês por ${promoLabel}`, "Cancele quando quiser", "Mesmos recursos em todos os planos"]
+                  ? [`Mensal: 1º mês por ${promoLabel}`, "Cancele quando quiser", "Semestral e anual no valor cheio"]
                   : ["Sem instalação", "Acesso por perfil", "Pagamento integrado"]
                 ).map((item) => (
                   <span key={item} className="inline-flex items-center gap-2">
@@ -1591,7 +1591,7 @@ export default function LandingPage() {
               title="Planos para cada tamanho de operação."
               text={
                 promoActive
-                  ? `Ano novo, cuidado organizado: traga sua operação pro EasyCare por apenas ${promoLabel} no primeiro mês. Todos os planos com os mesmos recursos, sem fidelidade.`
+                  ? `A oferta de ${promoLabel} no 1º mês vale só no plano mensal. Semestral e anual cobram o valor cheio do período. Todos com os mesmos recursos.`
                   : "Escolha mensal, semestral ou anual. Todos com 7 dias grátis e acesso completo. Depois do teste, pague com cartão ou boleto."
               }
               centered
@@ -1657,11 +1657,19 @@ export default function LandingPage() {
                   </div>
 
                   <Button asChild className="mt-6 h-11 w-full rounded-md bg-[#0B5CAB] text-white hover:bg-[#084B8A]">
-                    <Link href="/signup">{ctaLabel}</Link>
+                    <Link href="/signup">
+                      {promoActive
+                        ? card.featured
+                          ? `Começar por ${promoLabel}`
+                          : `Assinar ${card.name.toLowerCase()}`
+                        : ctaLabel}
+                    </Link>
                   </Button>
-                  {card.featured && promoActive ? (
+                  {promoActive ? (
                     <p className="mt-3 text-center text-xs font-semibold text-[#53657A]">
-                      Cancele quando quiser, sem fidelidade
+                      {card.featured
+                        ? "Cancele quando quiser, sem fidelidade"
+                        : "Sem a promo de R$1: cobra o período à vista"}
                     </p>
                   ) : null}
                 </article>
@@ -1675,11 +1683,11 @@ export default function LandingPage() {
             <div>
               <p className="text-sm font-extrabold uppercase text-[#86D7FF]">Pagamento e acesso</p>
               <h2 className="mt-3 text-3xl font-extrabold leading-tight tracking-normal text-white sm:text-4xl">
-                {promoActive ? "Pague R$1 e comece agora." : "Teste agora. Pague depois."}
+                {promoActive ? "Mensal por R$1 no 1º mês." : "Teste agora. Pague depois."}
               </h2>
               <p className="mt-4 text-base leading-7 text-white/72">
                 {promoActive
-                  ? `Ative com ${promoLabel} no primeiro mês e libere o acesso na hora. Sem fidelidade.`
+                  ? `No plano mensal, ative com ${promoLabel} e libere o acesso na hora. Semestral e anual cobram o período cheio.`
                   : "O acesso começa no cadastro. Depois do trial, cartão ou boleto mantêm a assinatura em dia."}
               </p>
               <Button asChild className="mt-7 h-12 rounded-md bg-white px-6 text-[#05203C] hover:bg-[#EAF5FF]">
@@ -1713,14 +1721,14 @@ export default function LandingPage() {
               </h2>
               <p className="mt-4 text-base leading-7 text-[#30465F]">
                 {promoActive
-                  ? `Cadastro self-service. Ative com ${promoLabel} para liberar o acesso. Sem fidelidade.`
+                  ? `Cadastro self-service. No mensal, ative com ${promoLabel} para liberar o acesso. Semestral e anual no valor cheio.`
                   : "O cadastro é self-service. Você cria a instituição, escolhe cartão ou boleto para depois e já entra com 7 dias grátis."}
               </p>
               <div className="mt-7 grid gap-3 text-sm font-semibold text-[#30465F]">
                 {(promoActive
                   ? [
-                      `${promoLabel} no 1º mês`,
-                      "Cancele quando quiser, sem fidelidade",
+                      `Mensal: ${promoLabel} no 1º mês`,
+                      "Semestral e anual no valor cheio",
                       "Suporte pelo WhatsApp na implantação",
                     ]
                   : [

@@ -132,7 +132,7 @@ export default function Signup() {
   });
   const promoActive = Boolean(promoQuery.data?.active);
   const promoLabel = promoQuery.data?.firstMonthPriceLabel || "R$ 1,00";
-  const promoHeadline = `Ano novo, cuidado organizado: traga sua operação pro EasyCare por apenas ${promoLabel} no primeiro mês`;
+  const promoHeadline = `Ano novo, cuidado organizado: plano mensal por ${promoLabel} no 1º mês. Semestral e anual no valor cheio`;
   const supportUrl = useMemo(
     () => buildSupportWhatsappUrl(
       promoActive
@@ -282,7 +282,7 @@ export default function Signup() {
             <div className="inline-flex items-center gap-2 rounded-md border border-[#22D3EE]/25 bg-white/5 px-3 py-2 text-sm font-extrabold text-[#76DFFF]">
               <ShieldCheck className="h-4 w-4" />
               {promoActive
-                ? `Ano novo. 1º mês por ${promoLabel}`
+                ? `Ano novo. Mensal: 1º mês por ${promoLabel}`
                 : "7 dias grátis"}
             </div>
             <h1 className="mt-6 max-w-full break-words text-3xl font-extrabold leading-tight tracking-normal text-white sm:text-5xl">
@@ -296,7 +296,7 @@ export default function Signup() {
             <div className="mt-8 grid gap-3 text-sm font-semibold text-white/72">
               {(promoActive
                 ? [
-                    `Ative com ${promoLabel} para liberar o acesso.`,
+                    `No mensal, ative com ${promoLabel}. Semestral e anual no valor cheio.`,
                     "A partir do 2º mês cobra o valor do plano.",
                     "Cancele quando quiser, sem fidelidade.",
                   ]
@@ -333,7 +333,7 @@ export default function Signup() {
                   </h2>
                   <p className="mt-2 max-w-full break-words text-sm leading-6 text-[#65758B]">
                     {promoActive
-                      ? `Preencha os dados. Em seguida ative por ${promoLabel} para liberar o acesso.`
+                      ? `Preencha os dados. No mensal, a ativação sai por ${promoLabel} no 1º mês.`
                       : "Preencha os dados e escolha a forma de pagamento para depois do trial."}
                   </p>
                   {promoActive ? (
@@ -487,7 +487,7 @@ export default function Signup() {
                         </p>
                         <p className="mt-1 text-xs leading-5 text-[#65758B]">
                           {promoActive
-                            ? `Após o cadastro você ativa por ${promoLabel}. A partir do 2º mês cobra o valor do plano.`
+                            ? `Após o cadastro, no mensal você ativa por ${promoLabel}. Semestral e anual cobram o período cheio.`
                             : "Depois do teste, a cobrança é online na Stripe. Dá pra pagar com cartão ou boleto no próprio checkout."}
                         </p>
                       </div>
