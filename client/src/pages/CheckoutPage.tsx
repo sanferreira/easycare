@@ -178,6 +178,7 @@ export default function CheckoutPage() {
   const [selectedPlan, setSelectedPlan] = useState<BillingPlanId>("monthly");
   const [planTouched, setPlanTouched] = useState(false);
   const [checkoutStarted, setCheckoutStarted] = useState(false);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const waitingForSignup = useMemo(
     () => new URLSearchParams(window.location.search).get("wait") === "signup",
     [],
@@ -366,17 +367,27 @@ export default function CheckoutPage() {
   const checkoutOptions = useMemo(
     () => ({
       fetchClientSecret: async () => {
-        const res = await fetch("/api/billing/embedded-checkout-session", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          credentials: "include",
-          body: JSON.stringify({ plan: selectedPlan }),
-        });
-        const payload = await parseApiResponse<{ clientSecret: string }>(
-          res,
-          "Erro ao iniciar checkout.",
-        );
-        return payload.clientSecret;
+        setCheckoutError(null);
+        try {
+          const res = await fetch("/api/billing/embedded-checkout-session", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            credentials: "include",
+            body: JSON.stringify({ plan: selectedPlan }),
+          });
+          const payload = await parseApiResponse<{ clientSecret: string }>(
+            res,
+            "Erro ao iniciar checkout.",
+          );
+          if (!payload.clientSecret) {
+            throw new Error("Stripe não retornou o segredo do checkout.");
+          }
+          return payload.clientSecret;
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "Não foi possível abrir o pagamento Stripe.";
+          setCheckoutError(message);
+          throw error;
+        }
       },
       onComplete: () => {
         void queryClient.invalidateQueries({ queryKey: ["auth-user"] });
@@ -690,7 +701,10 @@ export default function CheckoutPage() {
                 <Button
                   className="relative mt-4 h-12 w-full rounded-md bg-[#0B5CAB] text-base font-extrabold text-white shadow-[0_14px_28px_rgba(11,92,171,0.18)] hover:bg-[#084B8A]"
                   disabled={!selectedPlanOption?.configured || checkoutStarted || billingPlansQuery.isLoading || stripeConfigQuery.isLoading || !embeddedCheckoutConfigured}
-                  onClick={() => setCheckoutStarted(true)}
+                  onClick={() => {
+                    setCheckoutError(null);
+                    setCheckoutStarted(true);
+                  }}
                 >
                   {checkoutStarted
                     ? "Checkout iniciado"
@@ -717,16 +731,40 @@ export default function CheckoutPage() {
                       type="button"
                       variant="outline"
                       className="h-9 rounded-md border-[#C7D6E6] text-xs"
-                      onClick={() => setCheckoutStarted(false)}
+                      onClick={() => {
+                        setCheckoutStarted(false);
+                        setCheckoutError(null);
+                      }}
                     >
                       Trocar
                     </Button>
                   </div>
-                  <div className="p-2 sm:p-4">
-                    <EmbeddedCheckoutProvider key={selectedPlan} stripe={stripePromise} options={checkoutOptions}>
-                      <EmbeddedCheckout className="min-h-[640px]" />
-                    </EmbeddedCheckoutProvider>
-                  </div>
+                  {checkoutError ? (
+                    <div className="m-4 flex gap-3 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                      <div>
+                        <p className="font-extrabold">Não abrimos o pagamento Stripe.</p>
+                        <p className="mt-1 leading-5">{checkoutError}</p>
+                        <Button
+                          type="button"
+                          className="mt-3 h-9 rounded-md bg-[#0B5CAB] px-4 text-white hover:bg-[#084B8A]"
+                          onClick={() => {
+                            setCheckoutError(null);
+                            setCheckoutStarted(false);
+                            window.setTimeout(() => setCheckoutStarted(true), 0);
+                          }}
+                        >
+                          Tentar de novo
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="p-2 sm:p-4">
+                      <EmbeddedCheckoutProvider key={selectedPlan} stripe={stripePromise} options={checkoutOptions}>
+                        <EmbeddedCheckout className="min-h-[640px]" />
+                      </EmbeddedCheckoutProvider>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
