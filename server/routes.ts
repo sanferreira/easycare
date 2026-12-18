@@ -2158,10 +2158,9 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
   });
 
   // Link curto para Checkout hospedado (evita URL da Stripe cortada no WhatsApp/chat).
-  // Em /api/... para não cair no fallback SPA do static.
-  app.get("/api/public/pay/:sessionId", async (req, res) => {
+  app.get("/api/public/checkout-redirect", async (req, res) => {
     try {
-      const sessionId = String(req.params.sessionId || "").trim();
+      const sessionId = String(req.query.session || "").trim();
       if (!/^cs_(test|live)_[A-Za-z0-9]+$/.test(sessionId)) {
         return res.status(400).type("html").send("<h1>Link inválido</h1><p>Peça um novo link de pagamento ao EasyCare.</p>");
       }
@@ -2171,7 +2170,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       }
       return res.redirect(303, session.url);
     } catch (error) {
-      console.error("[billing] pay redirect", error);
+      console.error("[billing] checkout-redirect", error);
       return res.status(500).type("html").send("<h1>Não foi possível abrir o pagamento</h1><p>Tente novamente em instantes.</p>");
     }
   });

@@ -113,7 +113,7 @@ async function main() {
     if (!session.url || !session.id) throw new Error("Stripe não retornou checkout.");
 
     console.log("Link curto EasyCare (use este):");
-    console.log(`${baseUrl}/api/public/pay/${session.id}`);
+    console.log(`${baseUrl}/api/public/checkout-redirect?session=${session.id}`);
     console.log("billing_cycle_anchor:", new Date(anchor * 1000).toISOString());
   } finally {
     await pool.end();
