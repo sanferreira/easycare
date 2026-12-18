@@ -298,7 +298,9 @@ export default function AdminAccount() {
         credentials: "include",
         body: JSON.stringify({
           billingMethod: "stripe",
-          manualBillingDueDay: null,
+          manualBillingDueDay: billingForm.customPlanEnabled && billingForm.manualBillingDueDay
+            ? Math.min(28, Math.max(1, Number(billingForm.manualBillingDueDay) || 0)) || null
+            : null,
           paymentGraceDays: Number(billingForm.paymentGraceDays) || 10,
           customPlanEnabled: billingForm.customPlanEnabled,
           customPlanLabel: billingForm.customPlanLabel || null,
@@ -866,8 +868,20 @@ export default function AdminAccount() {
                         <Label>A cada N</Label>
                         <Input className="mt-1.5" type="number" min={1} max={36} value={billingForm.customPlanIntervalCount} onChange={(e) => setBillingForm({ ...billingForm, customPlanIntervalCount: e.target.value })} />
                       </div>
+                      <div>
+                        <Label>Dia da cobrança (boleto)</Label>
+                        <Input
+                          className="mt-1.5"
+                          type="number"
+                          min={1}
+                          max={28}
+                          value={billingForm.manualBillingDueDay}
+                          onChange={(e) => setBillingForm({ ...billingForm, manualBillingDueDay: e.target.value })}
+                          placeholder="15"
+                        />
+                      </div>
                       <p className="sm:col-span-2 text-xs text-muted-foreground">
-                        No checkout a Stripe usa este valor. Não precisa criar produto no Dashboard.
+                        No checkout a Stripe usa este valor. Com dia de cobrança (1–28), a assinatura ancora nesse dia e o checkout do acordo especial fica só com boleto.
                       </p>
                       {org.stripeSubscriptionId && !org.customPlanEnabled && (
                         <p className="sm:col-span-2 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-md p-2">

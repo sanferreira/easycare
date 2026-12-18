@@ -719,6 +719,18 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     organizationName: organization.name,
     organizationPhone: organization.phone ?? null,
   });
+  const nextBillingCycleAnchorUnix = (dueDay: number, from = new Date()) => {
+    const safeDay = Math.min(Math.max(Math.trunc(dueDay), 1), 28);
+    const anchor = new Date(from);
+    anchor.setHours(12, 0, 0, 0);
+    anchor.setDate(safeDay);
+    if (anchor.getTime() <= from.getTime() + 60 * 60 * 1000) {
+      anchor.setMonth(anchor.getMonth() + 1);
+      anchor.setDate(safeDay);
+    }
+    return Math.floor(anchor.getTime() / 1000);
+  };
+
   const createCheckoutSessionForOrganization = async (
     req: Request,
     organization: {
@@ -733,6 +745,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       customPlanIntervalCount?: number | null;
       customPlanPatientLimit?: number | null;
       capacity?: number | null;
+      manualBillingDueDay?: number | null;
       promoCampaignKey?: string | null;
       promoReservedAt?: Date | string | null;
       promoConsumedAt?: Date | string | null;
@@ -801,17 +814,33 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       }
     }
 
+    const customDueDay =
+      useCustom
+      && typeof organization.manualBillingDueDay === "number"
+      && organization.manualBillingDueDay >= 1
+      && organization.manualBillingDueDay <= 28
+        ? organization.manualBillingDueDay
+        : null;
+    const customBoletoRecurring = Boolean(useCustom && customDueDay);
+
     const subscriptionData: Stripe.Checkout.SessionCreateParams.SubscriptionData = {
       metadata: {
         organizationId: String(organization.id),
         billingPlan: billingPlanMeta,
         patientLimit: String(patientLimit),
         ...(applyFirstMonthPromo ? { promoCampaign: FIRST_MONTH_PROMO_KEY } : {}),
+        ...(customDueDay ? { billingDueDay: String(customDueDay) } : {}),
       },
     };
-    const trialDays = applyFirstMonthPromo ? 0 : (options?.includeTrial ? getStripeTrialDays() : 0);
+    const trialDays = applyFirstMonthPromo || customBoletoRecurring
+      ? 0
+      : (options?.includeTrial ? getStripeTrialDays() : 0);
     if (trialDays > 0) {
       subscriptionData.trial_period_days = trialDays;
+    }
+    if (customDueDay) {
+      subscriptionData.billing_cycle_anchor = nextBillingCycleAnchorUnix(customDueDay);
+      subscriptionData.proration_behavior = "none";
     }
     applyStripeRevenueShareToSubscriptionData(subscriptionData);
 
@@ -840,13 +869,18 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       customer_email: organization.stripeCustomerId ? undefined : organization.email ?? undefined,
       client_reference_id: String(organization.id),
       line_items: lineItems,
-      payment_method_types: applyFirstMonthPromo ? ["card"] : ["card", "boleto"],
+      payment_method_types: applyFirstMonthPromo
+        ? ["card"]
+        : customBoletoRecurring
+          ? ["boleto"]
+          : ["card", "boleto"],
       metadata: {
         organizationId: String(organization.id),
         billingPlan: billingPlanMeta,
         stripePriceId: priceIdForMeta,
         patientLimit: String(patientLimit),
         ...(applyFirstMonthPromo ? { promoCampaign: FIRST_MONTH_PROMO_KEY } : {}),
+        ...(customDueDay ? { billingDueDay: String(customDueDay) } : {}),
       },
       subscription_data: subscriptionData,
       locale: "pt-BR",
