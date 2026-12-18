@@ -421,36 +421,32 @@
     color: #65758b;
   }
 
-  .product-tour-shot {
-    position: relative;
-    background: #0b1b33;
+  .product-tour-app {
+    display: grid;
+    min-height: 420px;
+    grid-template-columns: 168px 1fr;
+    background: #f3f7fb;
   }
 
-  .product-tour-image {
-    display: block;
-    width: 100%;
-    height: auto;
-    max-height: 520px;
-    object-fit: cover;
-    object-position: top left;
+  .product-tour-sidebar {
+    display: flex;
+    flex-direction: column;
+    background: linear-gradient(180deg, #05203c 0%, #0a355c 100%);
   }
 
-  .product-tour-caption {
-    position: absolute;
-    left: 1rem;
-    right: 1rem;
-    bottom: 1rem;
-    max-width: 22rem;
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    border-radius: 0.55rem;
-    background: rgba(5, 32, 60, 0.78);
-    padding: 0.75rem 0.9rem;
-    backdrop-filter: blur(8px);
+  .product-tour-main {
+    padding: 0.9rem 1rem 1.1rem;
+    overflow: hidden;
   }
 
   @media (max-width: 767px) {
-    .product-tour-image {
-      max-height: 360px;
+    .product-tour-app {
+      grid-template-columns: 1fr;
+      min-height: 380px;
+    }
+
+    .product-tour-sidebar {
+      display: none;
     }
   }
 

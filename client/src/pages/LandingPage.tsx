@@ -12,7 +12,6 @@ import {
   CalendarClock,
   CheckCircle2,
   ChevronDown,
-  ClipboardCheck,
   Clock3,
   CreditCard,
   ExternalLink,
@@ -24,7 +23,6 @@ import {
   MessageCircle,
   Newspaper,
   Pill,
-  ShieldCheck,
   Stethoscope,
   UserCog,
   Users,
@@ -531,61 +529,317 @@ function SolutionCard({ item }: { item: CardItem }) {
   );
 }
 
-const productTourScreens = [
+const productMockNav = [
+  { id: "dashboard", label: "Dashboard", path: "app", icon: BarChart3 },
+  { id: "pacientes", label: "Pacientes", path: "residents", icon: Users },
+  { id: "prontuario", label: "Prontuário", path: "prontuario", icon: FileText },
+  { id: "farmacia", label: "Farmácia", path: "farmacia", icon: Pill },
+  { id: "escalas", label: "Escalas", path: "escalas", icon: CalendarClock },
+  { id: "ponto", label: "Ponto", path: "ponto-eletronico", icon: Clock3 },
+  { id: "financeiro", label: "Financeiro", path: "financeiro", icon: CreditCard },
+] as const;
+
+type ProductMockScreenId = (typeof productMockNav)[number]["id"];
+
+const productMockSteps: Array<{ screen: ProductMockScreenId; x: number; y: number }> = [
+  { screen: "dashboard", x: 42, y: 36 },
+  { screen: "dashboard", x: 68, y: 52 },
+  { screen: "pacientes", x: 55, y: 48 },
+  { screen: "prontuario", x: 58, y: 46 },
+  { screen: "farmacia", x: 60, y: 44 },
+  { screen: "escalas", x: 58, y: 50 },
+  { screen: "ponto", x: 52, y: 46 },
+  { screen: "financeiro", x: 64, y: 42 },
+];
+
+/** Mapa real do produto — o mock mostra só uma parte. */
+const systemInventory = [
   {
-    id: "dashboard",
-    label: "Dashboard",
-    title: "Rotina do dia sob controle",
-    caption: "Pacientes, pendências e plantões na mesma visão.",
-    image: "/landing/demo-dashboard.png",
-    path: "app",
+    area: "Operacional",
+    items: ["Dashboard", "Agenda", "Equipe", "Escalas", "Ponto eletrônico"],
   },
   {
-    id: "farmacia",
-    label: "Farmácia",
-    title: "Estoque e medicação no mesmo fluxo",
-    caption: "Catálogo, caixas e baixa automática nas doses.",
-    image: "/landing/demo-farmacia.png",
-    path: "farmacia",
+    area: "Clínico",
+    items: ["Pacientes", "Prontuário", "Farmácia / medicação", "Ocorrências"],
   },
   {
-    id: "escalas",
-    label: "Escalas",
-    title: "Plantões da equipe no calendário",
-    caption: "Manhã, noite e avulsos sem planilha solta.",
-    image: "/landing/demo-escalas.png",
-    path: "escalas",
+    area: "Financeiro",
+    items: ["Contratos", "Mensalidades", "Contas a pagar", "DRE / calculadora"],
   },
   {
-    id: "financeiro",
-    label: "Financeiro",
-    title: "Resultado previsto sem Excel",
-    caption: "Contratos, mensalidades e margem da operação.",
-    image: "/landing/demo-financeiro.png",
-    path: "financeiro",
+    area: "Família e comercial",
+    items: ["Portal da família", "CRM de vagas", "Processos / seleção"],
+  },
+  {
+    area: "Administração",
+    items: ["Ambiente", "Permissões por perfil", "Auditoria"],
   },
 ] as const;
 
-type ProductTourScreenId = (typeof productTourScreens)[number]["id"];
+function MockKpi({ value, label, tone = "blue" }: { value: string; label: string; tone?: "blue" | "green" | "amber" | "red" }) {
+  const tones = {
+    blue: "bg-[#EAF5FF] text-[#0B5CAB]",
+    green: "bg-emerald-50 text-emerald-700",
+    amber: "bg-amber-50 text-amber-700",
+    red: "bg-rose-50 text-rose-700",
+  };
+  return (
+    <div className="rounded-md border border-[#E4EEF7] bg-white p-3">
+      <p className={`inline-flex rounded-md px-2 py-0.5 text-[10px] font-bold ${tones[tone]}`}>{label}</p>
+      <p className="mt-2 text-xl font-extrabold tracking-normal text-[#05203C]">{value}</p>
+    </div>
+  );
+}
 
-const productTourSteps: Array<{ screen: ProductTourScreenId; x: number; y: number }> = [
-  { screen: "dashboard", x: 58, y: 38 },
-  { screen: "dashboard", x: 72, y: 56 },
-  { screen: "farmacia", x: 48, y: 48 },
-  { screen: "escalas", x: 62, y: 52 },
-  { screen: "financeiro", x: 55, y: 42 },
-  { screen: "financeiro", x: 70, y: 60 },
-];
+function MockAppScreen({ screen }: { screen: ProductMockScreenId }) {
+  if (screen === "prontuario") {
+    return (
+      <div className="space-y-3">
+        <div>
+          <h3 className="text-lg font-extrabold text-[#05203C]">Prontuário</h3>
+          <p className="text-xs text-[#65758B]">Helena Souza · Quarto 10</p>
+        </div>
+        <div className="flex gap-2 overflow-x-auto text-[11px] font-bold">
+          {["Evolução", "Sinais", "Medicação", "Ocorrências", "Docs"].map((tab, index) => (
+            <span
+              key={tab}
+              className={`shrink-0 rounded-md px-2.5 py-1.5 ${index === 0 ? "bg-[#0B5CAB] text-white" : "bg-white text-[#53657A] ring-1 ring-[#D8E7F5]"}`}
+            >
+              {tab}
+            </span>
+          ))}
+        </div>
+        {[
+          ["Hoje 08:40", "Sinais estáveis. Aceitou café e caminhou no corredor."],
+          ["Ontem 19:10", "Família avisada sobre retorno da fisioterapia."],
+          ["Ontem 14:00", "Curativo trocado. Sem sinais de infecção."],
+        ].map(([when, note]) => (
+          <div key={when} className="rounded-md border border-[#E4EEF7] bg-white px-3 py-2.5">
+            <p className="text-[11px] font-bold text-[#0B5CAB]">{when}</p>
+            <p className="mt-1 text-sm font-semibold text-[#30465F]">{note}</p>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (screen === "pacientes") {
+    return (
+      <div className="space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h3 className="text-lg font-extrabold text-[#05203C]">Pacientes</h3>
+            <p className="text-xs text-[#65758B]">11 ativos · 20 vagas do plano</p>
+          </div>
+          <span className="rounded-md bg-[#0B5CAB] px-3 py-1.5 text-xs font-bold text-white">+ Novo</span>
+        </div>
+        {[
+          ["Helena Souza", "Quarto 10", "Ativo"],
+          ["Paulo Mendes", "Quarto 04", "Ativo"],
+          ["Clara Nogueira", "Quarto 07", "Ativo"],
+          ["Antonio Ribeiro", "Quarto 12", "Ativo"],
+        ].map(([name, room, status]) => (
+          <div key={name} className="flex items-center justify-between rounded-md border border-[#E4EEF7] bg-white px-3 py-2.5">
+            <div className="flex items-center gap-3">
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#EAF5FF] text-xs font-extrabold text-[#0B5CAB]">
+                {name.slice(0, 1)}
+              </span>
+              <div>
+                <p className="text-sm font-bold text-[#05203C]">{name}</p>
+                <p className="text-xs text-[#65758B]">{room}</p>
+              </div>
+            </div>
+            <span className="rounded-md bg-emerald-50 px-2 py-1 text-[10px] font-bold text-emerald-700">{status}</span>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (screen === "farmacia") {
+    return (
+      <div className="space-y-3">
+        <div>
+          <h3 className="text-lg font-extrabold text-[#05203C]">Farmácia e estoque</h3>
+          <p className="text-xs text-[#65758B]">Catálogo, caixas e baixa automática nas doses</p>
+        </div>
+        <div className="flex gap-2 overflow-x-auto text-[11px] font-bold">
+          {["Catálogo", "Estoque casa", "Caixas", "Alertas"].map((tab, index) => (
+            <span
+              key={tab}
+              className={`shrink-0 rounded-md px-2.5 py-1.5 ${index === 0 ? "bg-[#0B5CAB] text-white" : "bg-white text-[#53657A] ring-1 ring-[#D8E7F5]"}`}
+            >
+              {tab}
+            </span>
+          ))}
+        </div>
+        {[
+          ["Dipirona", "Cápsula", "84 cp", "Ativo"],
+          ["Losartana 50mg", "Cápsula", "120 cp", "Ativo"],
+          ["Omeprazol 20mg", "Cápsula", "36 cp", "Baixo"],
+        ].map(([item, form, saldo, status]) => (
+          <div key={item} className="grid grid-cols-[1.4fr_0.8fr_0.7fr_0.7fr] items-center gap-2 rounded-md border border-[#E4EEF7] bg-white px-3 py-2.5 text-xs">
+            <div>
+              <p className="font-bold text-[#05203C]">{item}</p>
+              <p className="text-[#65758B]">{form}</p>
+            </div>
+            <p className="font-semibold text-[#30465F]">{saldo}</p>
+            <p className="font-semibold text-[#30465F]">20</p>
+            <span className={`justify-self-start rounded-md px-2 py-1 font-bold ${status === "Baixo" ? "bg-amber-50 text-amber-700" : "bg-emerald-50 text-emerald-700"}`}>
+              {status}
+            </span>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (screen === "escalas") {
+    return (
+      <div className="space-y-3">
+        <div>
+          <h3 className="text-lg font-extrabold text-[#05203C]">Escalas</h3>
+          <p className="text-xs text-[#65758B]">Plantões e escalas de trabalho da equipe</p>
+        </div>
+        <div className="grid grid-cols-4 gap-2">
+          <MockKpi value="98" label="Plantões mês" />
+          <MockKpi value="16" label="12h manhã" tone="blue" />
+          <MockKpi value="12" label="12h noite" tone="green" />
+          <MockKpi value="4" label="Avulsos" tone="amber" />
+        </div>
+        <div className="rounded-md border border-[#E4EEF7] bg-white p-3">
+          <p className="text-xs font-bold uppercase text-[#0B5CAB]">Hoje</p>
+          <div className="mt-3 space-y-2">
+            {[
+              ["Ana Ribeiro", "06:00 – 18:00", "12h Manhã"],
+              ["Marcos Lima", "18:00 – 06:00", "12h Noite"],
+              ["Juliana Costa", "08:00 – 14:00", "Avulso"],
+            ].map(([name, time, tag]) => (
+              <div key={name} className="flex items-center justify-between rounded-md bg-[#F7FBFC] px-3 py-2">
+                <div>
+                  <p className="text-sm font-bold text-[#05203C]">{name}</p>
+                  <p className="text-xs text-[#65758B]">{time}</p>
+                </div>
+                <span className="rounded-md bg-[#EAF5FF] px-2 py-1 text-[10px] font-bold text-[#0B5CAB]">{tag}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (screen === "ponto") {
+    return (
+      <div className="space-y-3">
+        <div>
+          <h3 className="text-lg font-extrabold text-[#05203C]">Ponto eletrônico</h3>
+          <p className="text-xs text-[#65758B]">Gestão de jornada, locais e banco de horas</p>
+        </div>
+        <div className="grid grid-cols-3 gap-2">
+          <MockKpi value="8" label="Presentes" tone="green" />
+          <MockKpi value="2" label="Atrasos" tone="amber" />
+          <MockKpi value="4" label="Pendências" tone="red" />
+        </div>
+        {[
+          ["Ana Ribeiro", "Entrada 07:58", "OK"],
+          ["Marcos Lima", "Entrada 08:14", "Atraso"],
+          ["Juliana Costa", "Sem saída", "Pendente"],
+        ].map(([name, detail, status]) => (
+          <div key={name} className="flex items-center justify-between rounded-md border border-[#E4EEF7] bg-white px-3 py-2.5">
+            <div>
+              <p className="text-sm font-bold text-[#05203C]">{name}</p>
+              <p className="text-xs text-[#65758B]">{detail}</p>
+            </div>
+            <span className={`rounded-md px-2 py-1 text-[10px] font-bold ${
+              status === "OK" ? "bg-emerald-50 text-emerald-700" : status === "Atraso" ? "bg-amber-50 text-amber-700" : "bg-rose-50 text-rose-700"
+            }`}>
+              {status}
+            </span>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (screen === "financeiro") {
+    return (
+      <div className="space-y-3">
+        <div>
+          <h3 className="text-lg font-extrabold text-[#05203C]">Financeiro</h3>
+          <p className="text-xs text-[#65758B]">Retorno / DRE · dezembro</p>
+        </div>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <MockKpi value="11" label="Contratos" />
+          <MockKpi value="R$ 22,2k" label="A receber" tone="amber" />
+          <MockKpi value="R$ 55,5k" label="Em atraso" tone="red" />
+          <MockKpi value="R$ 55,1k" label="Lucro esperado" tone="green" />
+        </div>
+        <div className="rounded-md bg-[#05203C] p-4 text-white">
+          <p className="text-xs font-semibold text-white/65">Receita bruta prevista</p>
+          <p className="mt-1 text-2xl font-extrabold">R$ 77.704</p>
+          <p className="mt-2 text-xs font-semibold text-emerald-300">Margem esperada 71%</p>
+        </div>
+        {[
+          ["Mensalidades", "R$ 62.400"],
+          ["Folha / plantões", "R$ 18.900"],
+          ["Insumos", "R$ 3.624"],
+        ].map(([label, value]) => (
+          <div key={label} className="flex items-center justify-between rounded-md border border-[#E4EEF7] bg-white px-3 py-2.5">
+            <p className="text-sm font-bold text-[#05203C]">{label}</p>
+            <p className="text-sm font-extrabold text-[#05203C]">{value}</p>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <p className="text-xs font-semibold text-[#65758B]">quinta-feira, 17 de dezembro</p>
+          <h3 className="text-lg font-extrabold text-[#05203C]">Boa noite, Ana</h3>
+        </div>
+        <span className="rounded-md bg-white px-3 py-1.5 text-xs font-bold text-[#0B5CAB] ring-1 ring-[#D8E7F5]">
+          Baixar relatório
+        </span>
+      </div>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <MockKpi value="11" label="Pacientes ativos" />
+        <MockKpi value="55%" label="Ocupação" />
+        <MockKpi value="9" label="Medicações" tone="green" />
+        <MockKpi value="2" label="Doses atraso" tone="red" />
+        <MockKpi value="4" label="Ponto pendente" tone="amber" />
+        <MockKpi value="0" label="Plantões agora" />
+      </div>
+      <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs font-semibold text-amber-800">
+        4 jornadas incompletas hoje. Abrir ponto para revisar.
+      </div>
+      <div className="rounded-md border border-[#E4EEF7] bg-white p-3">
+        <p className="text-xs font-bold uppercase text-[#0B5CAB]">Próximas ações</p>
+        <div className="mt-2 space-y-2">
+          {["Revisar medicação das 10h", "Confirmar escala do fim de semana", "Cobrar mensalidades em atraso"].map((item) => (
+            <div key={item} className="flex items-center gap-2 text-sm font-semibold text-[#30465F]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#0B5CAB]" />
+              {item}
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function ProductTourDemo() {
   const frameRef = useRef<HTMLDivElement>(null);
-  const [activeId, setActiveId] = useState<ProductTourScreenId>("dashboard");
-  const [cursor, setCursor] = useState({ x: 34, y: 42 });
+  const [activeId, setActiveId] = useState<ProductMockScreenId>("dashboard");
+  const [cursor, setCursor] = useState({ x: 42, y: 36 });
   const [tilt, setTilt] = useState({ x: 0, y: 0 });
   const [hovering, setHovering] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(false);
 
-  const activeScreen = productTourScreens.find((screen) => screen.id === activeId) ?? productTourScreens[0];
+  const activeScreen = productMockNav.find((screen) => screen.id === activeId) ?? productMockNav[0];
 
   useEffect(() => {
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -599,13 +853,18 @@ function ProductTourDemo() {
     if (hovering || reduceMotion) return undefined;
     let step = 0;
     const timer = window.setInterval(() => {
-      step = (step + 1) % productTourSteps.length;
-      const next = productTourSteps[step];
+      step = (step + 1) % productMockSteps.length;
+      const next = productMockSteps[step];
       setActiveId(next.screen);
       setCursor({ x: next.x, y: next.y });
-    }, 2200);
+    }, 2400);
     return () => window.clearInterval(timer);
   }, [hovering, reduceMotion]);
+
+  function goTo(screen: ProductMockScreenId, cursorPoint = { x: 28, y: 42 }) {
+    setActiveId(screen);
+    setCursor(cursorPoint);
+  }
 
   function handleMove(event: ReactMouseEvent<HTMLDivElement>) {
     const rect = frameRef.current?.getBoundingClientRect();
@@ -615,8 +874,8 @@ function ProductTourDemo() {
     setCursor({ x: px * 100, y: py * 100 });
     if (!reduceMotion) {
       setTilt({
-        x: (py - 0.5) * -7,
-        y: (px - 0.5) * 9,
+        x: (py - 0.5) * -6,
+        y: (px - 0.5) * 8,
       });
     }
   }
@@ -633,16 +892,13 @@ function ProductTourDemo() {
   return (
     <div className="product-tour">
       <div className="mb-5 flex flex-wrap gap-2">
-        {productTourScreens.map((screen) => {
+        {productMockNav.map((screen) => {
           const selected = screen.id === activeId;
           return (
             <button
               key={screen.id}
               type="button"
-              onClick={() => {
-                setActiveId(screen.id);
-                setCursor({ x: 52, y: 48 });
-              }}
+              onClick={() => goTo(screen.id, { x: 48, y: 40 })}
               className={`rounded-md px-3 py-2 text-sm font-bold transition ${
                 selected
                   ? "bg-[#0B5CAB] text-white"
@@ -672,17 +928,51 @@ function ProductTourDemo() {
           <div className="product-tour-url">easycaregestao.com.br/{activeScreen.path}</div>
         </div>
 
-        <div className="product-tour-shot">
-          <img
-            src={activeScreen.image}
-            alt={`Tela real do EasyCare: ${activeScreen.label}`}
-            className="product-tour-image"
-            loading="lazy"
-          />
-          <div className="product-tour-caption">
-            <p className="text-xs font-bold uppercase tracking-wide text-[#86D7FF]">{activeScreen.label}</p>
-            <p className="mt-1 text-sm font-extrabold text-white">{activeScreen.title}</p>
-            <p className="mt-1 text-xs text-white/70">{activeScreen.caption}</p>
+        <div className="product-tour-app">
+          <aside className="product-tour-sidebar">
+            <div className="px-3 pt-3">
+              <img src="/brand/logo-easycare-header.png" alt="EasyCare" className="h-7 w-auto object-contain" />
+              <p className="mt-2 text-[10px] font-extrabold uppercase tracking-wide text-[#86D7FF]">Gestão inteligente</p>
+              <div className="mt-3 rounded-md bg-white/10 px-2.5 py-2 text-[11px] font-bold text-white">
+                Residencial Horizonte
+              </div>
+            </div>
+            <nav className="mt-4 space-y-1 px-2 pb-3">
+              {productMockNav.map((item) => {
+                const Icon = item.icon;
+                const selected = item.id === activeId;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => goTo(item.id, { x: 18, y: 40 })}
+                    className={`flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs font-bold transition ${
+                      selected ? "bg-[#0B5CAB] text-white" : "text-white/70 hover:bg-white/10 hover:text-white"
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5 shrink-0" />
+                    {item.label}
+                  </button>
+                );
+              })}
+            </nav>
+            <div className="mt-auto border-t border-white/10 px-3 py-3">
+              <p className="text-xs font-bold text-white">Ana · Admin</p>
+              <p className="text-[10px] text-white/55">Residencial Horizonte</p>
+            </div>
+          </aside>
+
+          <div className="product-tour-main">
+            <div className="mb-3 flex items-center justify-between border-b border-[#E4EEF7] pb-2">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wide text-[#0B5CAB]">EasyCare</p>
+                <p className="text-sm font-extrabold text-[#05203C]">Residencial Horizonte</p>
+              </div>
+              <span className="rounded-md bg-emerald-50 px-2 py-1 text-[10px] font-bold text-emerald-700">
+                Ambiente seguro
+              </span>
+            </div>
+            <MockAppScreen screen={activeId} />
           </div>
         </div>
 
@@ -704,7 +994,7 @@ function ProductTourDemo() {
       </div>
 
       <p className="mt-4 text-center text-sm font-semibold text-[#53657A]">
-        Passe o mouse na tela para explorar. O cursor mostra o fluxo da operação.
+        Demonstração parcial: {productMockNav.length} telas no mock. O EasyCare tem bem mais módulos no dia a dia.
       </p>
     </div>
   );
@@ -1191,19 +1481,50 @@ export default function LandingPage() {
             <SectionHeading
               eyebrow="Plataforma"
               title="Veja o EasyCare por dentro."
-              text="Passe o mouse na tela e acompanhe o fluxo real: dashboard, farmácia, escalas e financeiro."
+              text="O mock abaixo mostra uma fatia da operação. Em volta, o mapa do que o sistema já cobre de verdade."
               centered
             />
             <div className="mx-auto mt-10 max-w-5xl">
               <ProductTourDemo />
             </div>
-            <div className="mx-auto mt-10 grid max-w-5xl gap-5 sm:grid-cols-2 lg:grid-cols-4">
-              {platformRows.map((row) => (
-                <div key={row.title}>
-                  <p className="text-sm font-extrabold text-[#05203C]">{row.title}</p>
-                  <p className="mt-2 text-sm leading-6 text-[#53657A]">{row.text}</p>
+
+            <div className="mx-auto mt-12 max-w-5xl">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+                <div>
+                  <p className="text-sm font-extrabold uppercase tracking-wide text-[#0B5CAB]">O que existe no EasyCare</p>
+                  <h3 className="mt-1 text-2xl font-extrabold tracking-normal text-[#05203C]">
+                    Mais do que a demo consegue mostrar.
+                  </h3>
                 </div>
-              ))}
+                <p className="max-w-md text-sm leading-6 text-[#53657A]">
+                  A demonstração navega em {productMockNav.length} telas. A operação completa inclui os módulos abaixo, com permissão por perfil.
+                </p>
+              </div>
+
+              <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                {systemInventory.map((group) => (
+                  <div key={group.area}>
+                    <p className="text-sm font-extrabold text-[#05203C]">{group.area}</p>
+                    <ul className="mt-3 space-y-2">
+                      {group.items.map((item) => (
+                        <li key={item} className="flex items-start gap-2 text-sm font-semibold leading-5 text-[#53657A]">
+                          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#24A148]" />
+                          {item}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+
+              <div className="mt-8 grid gap-4 border-t border-[#D8E7F5] pt-8 sm:grid-cols-2 lg:grid-cols-4">
+                {platformRows.map((row) => (
+                  <div key={row.title}>
+                    <p className="text-sm font-extrabold text-[#05203C]">{row.title}</p>
+                    <p className="mt-2 text-sm leading-6 text-[#53657A]">{row.text}</p>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         </section>
@@ -1377,48 +1698,6 @@ export default function LandingPage() {
                   <p className="text-base font-semibold leading-7 text-white/85">{step}</p>
                 </div>
               ))}
-            </div>
-          </div>
-        </section>
-
-        <section className="bg-white px-5 py-16 sm:px-8 lg:py-20">
-          <div className="mx-auto grid max-w-7xl gap-10 lg:grid-cols-[0.95fr_1.05fr] lg:items-center">
-            <div className="order-2 lg:order-1">
-              <div className="grid gap-4 sm:grid-cols-2">
-                {[
-                  { title: "Prontuário", icon: ClipboardCheck, color: "#0B5CAB" },
-                  { title: "Ponto eletrônico", icon: Clock3, color: "#0F766E" },
-                  { title: "Medicações", icon: Pill, color: "#24A148" },
-                  { title: "Calculadora", icon: Calculator, color: "#F59E0B" },
-                  { title: "Financeiro", icon: CreditCard, color: "#7C3AED" },
-                  { title: "Segurança", icon: ShieldCheck, color: "#334155" },
-                ].map((item) => (
-                  <div key={item.title} className="rounded-md border border-[#D8E7F5] bg-[#F7FBFC] p-5">
-                    <span className="flex h-11 w-11 items-center justify-center rounded-md bg-white" style={{ color: item.color }}>
-                      <item.icon className="h-5 w-5" />
-                    </span>
-                    <h3 className="mt-5 text-lg font-extrabold tracking-normal text-[#05203C]">{item.title}</h3>
-                    <div className="mt-4 h-2 rounded-full bg-white">
-                      <div className="h-full rounded-full" style={{ width: item.title === "Financeiro" ? "62%" : "78%", backgroundColor: item.color }} />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-            <div className="order-1 lg:order-2">
-              <SectionHeading
-                eyebrow="No dia a dia"
-                title="Menos procura. Mais registro certo."
-                text="O sistema foi pensado para a rotina real: consultar informação rápido, registrar o que aconteceu e manter a gestão acompanhando sem depender de mensagens soltas."
-              />
-              <div className="mt-7 flex flex-col gap-3 sm:flex-row">
-                <Button asChild className="h-12 rounded-md bg-[#0B5CAB] px-6 text-white hover:bg-[#084B8A]">
-                  <Link href="/signup">{ctaLabel}</Link>
-                </Button>
-                <Button asChild variant="outline" className="h-12 rounded-md border-[#B8CBE0] px-6 text-[#05203C]">
-                  <Link href="/login">Já sou cliente</Link>
-                </Button>
-              </div>
             </div>
           </div>
         </section>
