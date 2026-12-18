@@ -113,6 +113,8 @@ app.use((req, res, next) => {
   startTrialReminderWorker();
   const { startCommercialDigestWorker } = await import("./commercial-digest");
   startCommercialDigestWorker();
+  const { startPromoReservationWorker } = await import("./promo-reservation-worker");
+  startPromoReservationWorker();
 
   // Redirect curto do Checkout Stripe (registrado aqui para não perder no fallback SPA/API 404).
   app.get("/api/public/checkout-redirect", async (req, res) => {

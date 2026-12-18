@@ -5,6 +5,8 @@ import { storage } from "./storage";
 export const FIRST_MONTH_PROMO_KEY = "first_month_1";
 export const FIRST_MONTH_PROMO_PRICE_CENTS = 100;
 export const FIRST_MONTH_PROMO_DEFAULT_LIMIT = 50;
+/** Reserva de vaga no checkout (cartão): libera sozinha após 24h se não pagar. */
+export const PROMO_RESERVATION_TTL_HOURS = 24;
 
 export function formatPromoCurrency(cents?: number | null, currency = "brl") {
   if (typeof cents !== "number" || !Number.isFinite(cents)) return null;

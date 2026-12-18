@@ -48,7 +48,7 @@ import {
   type TimeClockClosure, type InsertTimeClockClosure, type UpdateTimeClockClosureRequest,
   type DashboardStats,
 } from "@shared/schema";
-import { eq, like, desc, sql, and, gte, lte, ilike, asc, inArray, getTableColumns, isNull, or } from "drizzle-orm";
+import { eq, like, desc, sql, and, gte, lte, lt, ilike, asc, inArray, getTableColumns, isNull, isNotNull, or } from "drizzle-orm";
 import { aliasedTable } from "drizzle-orm/alias";
 import { hashPassword, isPasswordHash, omitImmutableResourceFields } from "./security";
 import { syncPharmacyStockForAdministration } from "./pharmacy-stock";
@@ -327,6 +327,7 @@ export interface IStorage {
   tryReservePromoSlot(key: string, organizationId: number): Promise<{ ok: boolean; campaign: PromoCampaign }>;
   consumePromoSlot(key: string, organizationId: number): Promise<{ ok: boolean; campaign: PromoCampaign }>;
   releasePromoReservation(key: string, organizationId: number): Promise<PromoCampaign | undefined>;
+  releaseExpiredPromoReservations(key: string, maxAgeHours?: number): Promise<{ released: number; campaign?: PromoCampaign }>;
 
   // Users
   getSuperAdminByUsername(username: string): Promise<User | undefined>;
@@ -871,7 +872,13 @@ export class DatabaseStorage implements IStorage {
       return { ok: false, campaign };
     }
     if (organization.promoCampaignKey === key && organization.promoReservedAt) {
-      return { ok: true, campaign };
+      const reservedAt = new Date(organization.promoReservedAt).getTime();
+      // Alinhado a PROMO_RESERVATION_TTL_HOURS (24h) em server/promo.ts
+      const maxAgeMs = 24 * 60 * 60 * 1000;
+      if (Number.isFinite(reservedAt) && Date.now() - reservedAt < maxAgeMs) {
+        return { ok: true, campaign };
+      }
+      await this.releasePromoReservation(key, organizationId);
     }
 
     const reserved = await pool.query(
@@ -956,6 +963,31 @@ export class DatabaseStorage implements IStorage {
     }).where(eq(organizations.id, organizationId));
 
     return this.getPromoCampaign(key);
+  }
+
+  async releaseExpiredPromoReservations(
+    key: string,
+    maxAgeHours = 24,
+  ): Promise<{ released: number; campaign?: PromoCampaign }> {
+    const cutoff = new Date(Date.now() - Math.max(1, maxAgeHours) * 60 * 60 * 1000);
+    const expired = await db.select({
+      id: organizations.id,
+    }).from(organizations).where(and(
+      eq(organizations.promoCampaignKey, key),
+      isNull(organizations.promoConsumedAt),
+      isNotNull(organizations.promoReservedAt),
+      lt(organizations.promoReservedAt, cutoff),
+    ));
+
+    let released = 0;
+    for (const row of expired) {
+      await this.releasePromoReservation(key, row.id);
+      released += 1;
+    }
+    return {
+      released,
+      campaign: await this.getPromoCampaign(key),
+    };
   }
 
   // --- Users ---

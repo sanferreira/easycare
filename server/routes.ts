@@ -26,6 +26,7 @@ import { registerPromoRoutes } from "./promo-routes";
 import {
   FIRST_MONTH_PROMO_KEY,
   FIRST_MONTH_PROMO_PRICE_CENTS,
+  PROMO_RESERVATION_TTL_HOURS,
   ensureFirstMonthStripeCoupon,
   getFirstMonthPromoStatus,
   isPromoOffered,
@@ -892,6 +893,10 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
           : {}),
     };
 
+    const promoCheckoutExpiresAt = applyFirstMonthPromo
+      ? Math.floor(Date.now() / 1000) + PROMO_RESERVATION_TTL_HOURS * 60 * 60
+      : undefined;
+
     try {
       if (options?.embedded) {
         return await stripe.checkout.sessions.create({
@@ -899,6 +904,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
           ui_mode: "embedded_page",
           return_url: `${baseUrl}/billing/success?session_id={CHECKOUT_SESSION_ID}`,
           redirect_on_completion: "if_required",
+          ...(promoCheckoutExpiresAt ? { expires_at: promoCheckoutExpiresAt } : {}),
         });
       }
 
@@ -906,6 +912,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         ...baseSessionParams,
         success_url: `${baseUrl}/billing/success?session_id={CHECKOUT_SESSION_ID}`,
         cancel_url: `${baseUrl}/billing?checkout=cancelled`,
+        ...(promoCheckoutExpiresAt ? { expires_at: promoCheckoutExpiresAt } : {}),
       });
     } catch (error) {
       if (applyFirstMonthPromo) {
