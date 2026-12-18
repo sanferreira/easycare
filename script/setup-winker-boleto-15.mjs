@@ -49,8 +49,7 @@ async function main() {
          manual_billing_due_day = $4,
          billing_method = 'stripe',
          lifecycle_stage = 'special',
-         status = 'active',
-         updated_at = NOW()
+         status = 'active'
        WHERE id = $1`,
       [ORG_ID, LABEL, AMOUNT_CENTS, DUE_DAY],
     );
