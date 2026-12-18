@@ -461,6 +461,11 @@
     filter: drop-shadow(0 4px 8px rgba(5, 32, 60, 0.25));
   }
 
+  .product-tour-frame.is-hovering,
+  .product-tour-frame.is-hovering * {
+    cursor: none !important;
+  }
+
   .product-tour-frame.is-hovering .product-tour-cursor {
     transition: none;
   }
