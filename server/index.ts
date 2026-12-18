@@ -114,6 +114,30 @@ app.use((req, res, next) => {
   const { startCommercialDigestWorker } = await import("./commercial-digest");
   startCommercialDigestWorker();
 
+  // Redirect curto do Checkout Stripe (registrado aqui para não perder no fallback SPA/API 404).
+  app.get("/api/public/checkout-redirect", async (req, res) => {
+    try {
+      const sessionId = String(req.query.session || "").trim();
+      if (!/^cs_(test|live)_[A-Za-z0-9]+$/.test(sessionId)) {
+        return res.status(400).type("html").send("<h1>Link inválido</h1><p>Peça um novo link de pagamento ao EasyCare.</p>");
+      }
+      const Stripe = (await import("stripe")).default;
+      const secret = process.env.STRIPE_SECRET_KEY?.trim();
+      if (!secret) {
+        return res.status(500).type("html").send("<h1>Stripe não configurada</h1>");
+      }
+      const stripe = new Stripe(secret);
+      const session = await stripe.checkout.sessions.retrieve(sessionId);
+      if (!session.url || session.status !== "open") {
+        return res.status(410).type("html").send("<h1>Checkout expirado</h1><p>Este link já foi usado ou expirou. Peça um novo ao EasyCare.</p>");
+      }
+      return res.redirect(303, session.url);
+    } catch (error) {
+      console.error("[billing] checkout-redirect", error);
+      return res.status(500).type("html").send("<h1>Não foi possível abrir o pagamento</h1>");
+    }
+  });
+
   // Keep API failures in JSON (avoid Vite HTML fallback on unknown API routes in development).
   app.use((req, res, next) => {
     if (!req.path.startsWith("/api")) return next();
