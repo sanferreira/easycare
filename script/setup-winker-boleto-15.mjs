@@ -1,7 +1,6 @@
 /**
  * Configura Winker: acordo R$150/mês, cobrança dia 15, só boleto na âncora Stripe.
- * Uso (na VPS): node script/setup-winker-boleto-15.mjs
- * Com --checkout: também gera URL de Checkout hospedado da Stripe.
+ * Uso (na VPS): node script/setup-winker-boleto-15.mjs [--checkout]
  */
 import "dotenv/config";
 import pg from "pg";
@@ -111,9 +110,11 @@ async function main() {
       cancel_url: `${baseUrl}/billing?checkout=cancelled`,
     });
 
-    console.log("Checkout Stripe (boleto, âncora dia 15):");
-    console.log(session.url);
-    console.log("billing_cycle_anchor unix:", anchor, new Date(anchor * 1000).toISOString());
+    if (!session.url || !session.id) throw new Error("Stripe não retornou checkout.");
+
+    console.log("Link curto EasyCare (use este):");
+    console.log(`${baseUrl}/pay/${session.id}`);
+    console.log("billing_cycle_anchor:", new Date(anchor * 1000).toISOString());
   } finally {
     await pool.end();
   }

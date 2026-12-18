@@ -2157,6 +2157,24 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     });
   });
 
+  // Link curto para Checkout hospedado (evita URL da Stripe cortada no WhatsApp/chat).
+  app.get("/pay/:sessionId", async (req, res) => {
+    try {
+      const sessionId = String(req.params.sessionId || "").trim();
+      if (!/^cs_(test|live)_[A-Za-z0-9]+$/.test(sessionId)) {
+        return res.status(400).type("html").send("<h1>Link inválido</h1><p>Peça um novo link de pagamento ao EasyCare.</p>");
+      }
+      const session = await getStripeClient().checkout.sessions.retrieve(sessionId);
+      if (!session.url || session.status !== "open") {
+        return res.status(410).type("html").send("<h1>Checkout expirado</h1><p>Este link já foi usado ou expirou. Peça um novo ao EasyCare.</p>");
+      }
+      return res.redirect(303, session.url);
+    } catch (error) {
+      console.error("[billing] pay redirect", error);
+      return res.status(500).type("html").send("<h1>Não foi possível abrir o pagamento</h1><p>Tente novamente em instantes.</p>");
+    }
+  });
+
   /** Status de assinatura/trial para a Karina (cadência pós-trial). */
   app.get("/api/public/karina/org-status", karinaPublicRateLimiter, async (req, res) => {
     const expected = process.env.KARINA_INTERNAL_KEY?.trim();
