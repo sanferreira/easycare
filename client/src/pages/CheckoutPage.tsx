@@ -252,25 +252,21 @@ export default function CheckoutPage() {
     annualSavings?.formattedAmount ??
     billingPlansQuery.data?.savings?.formattedAmount ??
     "R$ 500,80";
-  const selectedPlanChargeNote = promoOffer
-    ? selectedPlan === "custom"
-      ? `1º mês ${promoOffer.firstMonthPriceLabel}. Depois: ${customPlan?.formattedAmount || "valor combinado"} a cada ${customPlan?.intervalCount || 1} ${customPlan?.interval === "year" ? "ano(s)" : "mês(es)"}.`
-      : selectedPlan === "annual"
-        ? `1º mês ${promoOffer.firstMonthPriceLabel}. Depois cobrança anual de ${annualPrice}.`
-        : selectedPlan === "semiannual"
-          ? `1º mês ${promoOffer.firstMonthPriceLabel}. Depois ${semiannualPrice} referente a 6 meses.`
-          : `1º mês ${promoOffer.firstMonthPriceLabel}. A partir do 2º mês cobra o valor do plano.`
+  const selectedPlanChargeNote = promoOffer && selectedPlan === "monthly"
+    ? `1º mês ${promoOffer.firstMonthPriceLabel}. A partir do 2º mês cobra ${monthlyPrice}/mês.`
     : selectedPlan === "custom"
       ? `Cobrança do acordo especial: ${customPlan?.formattedAmount || "valor combinado"} a cada ${customPlan?.intervalCount || 1} ${customPlan?.interval === "year" ? "ano(s)" : "mês(es)"}.`
       : selectedPlan === "annual"
-        ? `Depois do período gratuito, cobrança anual de ${annualPrice}.`
+        ? `Cobrança anual de ${annualPrice}.`
         : selectedPlan === "semiannual"
-          ? `Depois do período gratuito, cobrança de ${semiannualPrice} referente a 6 meses.`
-          : `Depois do período gratuito, ${monthlyPrice}/mês.`;
+          ? `Cobrança de ${semiannualPrice} referente a 6 meses.`
+          : promoOffer
+            ? `1º mês ${promoOffer.firstMonthPriceLabel}. A partir do 2º mês cobra ${monthlyPrice}/mês.`
+            : `Depois do período gratuito, ${monthlyPrice}/mês.`;
   const trialBenefits = promoOffer
     ? [
-        { text: `1º mês por ${promoOffer.firstMonthPriceLabel}`, icon: CalendarDays },
-        { text: "A partir do 2º mês cobra o valor do plano", icon: Tag },
+        { text: `Mensal: 1º mês por ${promoOffer.firstMonthPriceLabel}`, icon: CalendarDays },
+        { text: "Semestral e anual no valor cheio do período", icon: Tag },
         { text: "Acesso liberado após o pagamento", icon: Zap },
         { text: "Cancele quando quiser, sem fidelidade", icon: ShieldCheck },
       ]
@@ -303,17 +299,19 @@ export default function CheckoutPage() {
     {
       id: "monthly" as BillingPlanId,
       title: "Mensal",
-      subtitle: "Ideal para começar sem compromisso.",
-      price: monthlyPrice,
-      suffix: "/ mês",
-      badge: "Flexível",
-      detail: "Cancele quando quiser.",
-      highlight: null,
+      subtitle: promoOffer
+        ? `1º mês por ${promoOffer.firstMonthPriceLabel}; depois ${monthlyPrice}/mês.`
+        : "Ideal para começar sem compromisso.",
+      price: promoOffer ? promoOffer.firstMonthPriceLabel : monthlyPrice,
+      suffix: promoOffer ? "no 1º mês" : "/ mês",
+      badge: promoOffer ? "Promo" : "Flexível",
+      detail: promoOffer ? `Depois ${monthlyPrice}/mês` : "Cancele quando quiser.",
+      highlight: promoOffer ? `Oferta: ${promoOffer.firstMonthPriceLabel} no 1º mês` : null,
       footer: "Cobrado mês a mês",
       patientLimit: monthlyPlan?.patientLimit ?? 30,
       icon: CalendarDays,
       tone: "blue",
-      recommended: false,
+      recommended: Boolean(promoOffer),
       configured: monthlyPlan?.configured ?? false,
     },
     {
@@ -345,7 +343,7 @@ export default function CheckoutPage() {
       patientLimit: annualPlan?.patientLimit ?? 60,
       icon: Trophy,
       tone: "blue",
-      recommended: true,
+      recommended: !promoOffer,
       configured: annualPlan?.configured ?? false,
     },
   ];
@@ -356,8 +354,12 @@ export default function CheckoutPage() {
       return;
     }
     if (planTouched || checkoutStarted || !billingPlansQuery.data) return;
+    if (promoOffer) {
+      setSelectedPlan("monthly");
+      return;
+    }
     setSelectedPlan(annualPlan?.configured ? "annual" : semiannualPlan?.configured ? "semiannual" : "monthly");
-  }, [annualPlan?.configured, billingPlansQuery.data, checkoutStarted, hasCustomPlan, planTouched, semiannualPlan?.configured]);
+  }, [annualPlan?.configured, billingPlansQuery.data, checkoutStarted, hasCustomPlan, planTouched, promoOffer, semiannualPlan?.configured]);
 
   const checkoutOptions = useMemo(
     () => ({
@@ -573,7 +575,7 @@ export default function CheckoutPage() {
 
                 {promoOffer ? (
                   <div className="mt-4 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
-                    Oferta de ano novo: qualquer plano com <strong>{promoOffer.firstMonthPriceLabel}</strong> na 1ª cobrança.
+                    Oferta de ano novo: <strong>{promoOffer.firstMonthPriceLabel}</strong> no 1º mês do plano mensal. Semestral e anual cobram o valor cheio.
                   </div>
                 ) : null}
 
@@ -682,12 +684,12 @@ export default function CheckoutPage() {
                   <div>
                     <p className="text-sm font-extrabold text-[#0B5CAB]">
                       {promoOffer
-                        ? "A oferta de R$ 1,00 vale na 1ª cobrança de qualquer plano."
+                        ? "R$ 1,00 só no 1º mês do mensal."
                         : "Todos os planos oferecem os mesmos recursos."}
                     </p>
                     <p className="mt-0.5 text-xs leading-5">
                       {promoOffer
-                        ? "Depois cobra o valor cheio do ciclo (mensal, semestral ou anual). Limites: 30, 40 e 60 pacientes."
+                        ? "Semestral e anual já saem no valor cheio do período. Limites: 30, 40 e 60 pacientes."
                         : "A diferença está no período contratado, na economia e no limite de pacientes: 30 no mensal, 40 no semestral e 60 no anual."}
                     </p>
                   </div>
@@ -703,9 +705,11 @@ export default function CheckoutPage() {
                 >
                   {checkoutStarted
                     ? "Checkout iniciado"
-                    : promoOffer
+                    : promoOffer && selectedPlan === "monthly"
                       ? `Ativar por ${promoOffer.firstMonthPriceLabel}`
-                      : "Começar meus 7 dias grátis"}
+                      : promoOffer
+                        ? `Ativar ${selectedPlanName}`
+                        : "Começar meus 7 dias grátis"}
                   {!checkoutStarted && <ArrowRight className="absolute right-6 h-5 w-5" />}
                 </Button>
                 <p className="mt-2 text-center text-sm font-semibold leading-5 text-[#53657A]">

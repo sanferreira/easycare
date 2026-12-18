@@ -765,9 +765,11 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
 
     let applyFirstMonthPromo = false;
     let promoCouponId: string | undefined;
+    // R$1 só no mensal: cupom "once" zera a 1ª fatura do ciclo. No anual/semestral
+    // isso viraria o período inteiro por R$1, então esses planos cobram o valor cheio.
     const wantsFirstMonthPromo =
       !useCustom
-      && (plan === "monthly" || plan === "semiannual" || plan === "annual")
+      && plan === "monthly"
       && organization.lifecycleStage !== "vitalicio"
       && organizationHasPendingPromo(organization)
       && organization.promoCampaignKey === FIRST_MONTH_PROMO_KEY;
@@ -775,29 +777,25 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     if (wantsFirstMonthPromo) {
       const reserved = await storage.tryReservePromoSlot(FIRST_MONTH_PROMO_KEY, organization.id);
       if (reserved.ok) {
-        const selectedPrice = await stripe.prices.retrieve(getStripePriceIdForPlan(plan));
-        const selectedAmount = selectedPrice.unit_amount;
-        if (typeof selectedAmount === "number" && selectedAmount > FIRST_MONTH_PROMO_PRICE_CENTS) {
-          // Cupom "once" por valor do plano: 1ª fatura = R$1; depois cobra o ciclo cheio.
+        const monthlyPrice = await stripe.prices.retrieve(getStripeMonthlyPriceId());
+        const monthlyAmount = monthlyPrice.unit_amount;
+        if (typeof monthlyAmount === "number" && monthlyAmount > FIRST_MONTH_PROMO_PRICE_CENTS) {
           const coupon = await ensureFirstMonthStripeCoupon(
             stripe,
-            selectedAmount,
-            plan === "monthly" ? reserved.campaign.stripeCouponId : null,
-            plan,
+            monthlyAmount,
+            reserved.campaign.stripeCouponId,
+            "monthly",
           );
           promoCouponId = coupon.couponId;
           applyFirstMonthPromo = true;
-          if (plan === "monthly") {
-            const monthlyAmount = selectedAmount;
-            if (
-              reserved.campaign.stripeCouponId !== coupon.couponId
-              || reserved.campaign.regularPriceCents !== monthlyAmount
-            ) {
-              await storage.updatePromoCampaign(FIRST_MONTH_PROMO_KEY, {
-                stripeCouponId: coupon.couponId,
-                regularPriceCents: monthlyAmount,
-              });
-            }
+          if (
+            reserved.campaign.stripeCouponId !== coupon.couponId
+            || reserved.campaign.regularPriceCents !== monthlyAmount
+          ) {
+            await storage.updatePromoCampaign(FIRST_MONTH_PROMO_KEY, {
+              stripeCouponId: coupon.couponId,
+              regularPriceCents: monthlyAmount,
+            });
           }
         }
       }
