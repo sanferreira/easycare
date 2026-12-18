@@ -849,13 +849,13 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
         ...(applyFirstMonthPromo ? { promoCampaign: FIRST_MONTH_PROMO_KEY } : {}),
       },
       subscription_data: subscriptionData,
-      allow_promotion_codes: applyFirstMonthPromo
-        ? false
-        : process.env.STRIPE_ALLOW_PROMOTION_CODES === "true",
       locale: "pt-BR",
+      // Stripe não aceita allow_promotion_codes junto com discounts.
       ...(applyFirstMonthPromo && promoCouponId
         ? { discounts: [{ coupon: promoCouponId }] }
-        : {}),
+        : process.env.STRIPE_ALLOW_PROMOTION_CODES === "true"
+          ? { allow_promotion_codes: true }
+          : {}),
     };
 
     try {
