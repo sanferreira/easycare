@@ -25,6 +25,7 @@ import { normalizeReferralCode, registerReferralRoutes } from "./referral-routes
 import { registerPromoRoutes } from "./promo-routes";
 import {
   FIRST_MONTH_PROMO_KEY,
+  FIRST_MONTH_PROMO_PRICE_CENTS,
   ensureFirstMonthStripeCoupon,
   getFirstMonthPromoStatus,
   isPromoOffered,
@@ -766,7 +767,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     let promoCouponId: string | undefined;
     const wantsFirstMonthPromo =
       !useCustom
-      && plan === "monthly"
+      && (plan === "monthly" || plan === "semiannual" || plan === "annual")
       && organization.lifecycleStage !== "vitalicio"
       && organizationHasPendingPromo(organization)
       && organization.promoCampaignKey === FIRST_MONTH_PROMO_KEY;
@@ -774,24 +775,29 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     if (wantsFirstMonthPromo) {
       const reserved = await storage.tryReservePromoSlot(FIRST_MONTH_PROMO_KEY, organization.id);
       if (reserved.ok) {
-        const monthlyPrice = await stripe.prices.retrieve(getStripeMonthlyPriceId());
-        const monthlyAmount = monthlyPrice.unit_amount;
-        if (typeof monthlyAmount === "number" && monthlyAmount > 100) {
+        const selectedPrice = await stripe.prices.retrieve(getStripePriceIdForPlan(plan));
+        const selectedAmount = selectedPrice.unit_amount;
+        if (typeof selectedAmount === "number" && selectedAmount > FIRST_MONTH_PROMO_PRICE_CENTS) {
+          // Cupom "once" por valor do plano: 1ª fatura = R$1; depois cobra o ciclo cheio.
           const coupon = await ensureFirstMonthStripeCoupon(
             stripe,
-            monthlyAmount,
-            reserved.campaign.stripeCouponId,
+            selectedAmount,
+            plan === "monthly" ? reserved.campaign.stripeCouponId : null,
+            plan,
           );
           promoCouponId = coupon.couponId;
           applyFirstMonthPromo = true;
-          if (
-            reserved.campaign.stripeCouponId !== coupon.couponId
-            || reserved.campaign.regularPriceCents !== monthlyAmount
-          ) {
-            await storage.updatePromoCampaign(FIRST_MONTH_PROMO_KEY, {
-              stripeCouponId: coupon.couponId,
-              regularPriceCents: monthlyAmount,
-            });
+          if (plan === "monthly") {
+            const monthlyAmount = selectedAmount;
+            if (
+              reserved.campaign.stripeCouponId !== coupon.couponId
+              || reserved.campaign.regularPriceCents !== monthlyAmount
+            ) {
+              await storage.updatePromoCampaign(FIRST_MONTH_PROMO_KEY, {
+                stripeCouponId: coupon.couponId,
+                regularPriceCents: monthlyAmount,
+              });
+            }
           }
         }
       }
@@ -2440,14 +2446,14 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       const pendingPromo = organizationHasPendingPromo(organization);
       const checkoutSession = await createCheckoutSessionForOrganization(req, organization, {
         includeTrial: !pendingPromo && !organization.stripeCustomerId && !alreadyReceivedTrial,
-        plan: pendingPromo ? "monthly" : plan,
+        plan,
       });
       await logAudit(req, {
         action: "billing.checkout_started",
         entityType: "organization",
         entityId: organization.id,
         organizationId: organization.id,
-        message: `${sessionUser.name} iniciou checkout Stripe (${getBillingPlanLabel(pendingPromo ? "monthly" : plan)}${pendingPromo ? ", promo R$1" : ""}).`,
+        message: `${sessionUser.name} iniciou checkout Stripe (${getBillingPlanLabel(plan)}${pendingPromo ? ", promo R$1" : ""}).`,
       });
 
       if (!checkoutSession.url) {
@@ -2484,7 +2490,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       const checkoutSession = await createCheckoutSessionForOrganization(req, organization, {
         includeTrial: !pendingPromo && !organization.stripeCustomerId && !alreadyReceivedTrial,
         embedded: true,
-        plan: pendingPromo ? "monthly" : plan,
+        plan,
       });
       await logAudit(req, {
         action: "billing.checkout_started",

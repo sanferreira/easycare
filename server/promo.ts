@@ -61,14 +61,15 @@ export async function getFirstMonthPromoStatus() {
 
 export async function ensureFirstMonthStripeCoupon(
   stripe: Stripe,
-  monthlyPriceAmountCents: number,
+  regularPriceAmountCents: number,
   existingCouponId?: string | null,
+  plan?: "monthly" | "semiannual" | "annual",
 ): Promise<{ couponId: string; amountOff: number }> {
-  if (!Number.isInteger(monthlyPriceAmountCents) || monthlyPriceAmountCents <= FIRST_MONTH_PROMO_PRICE_CENTS) {
-    throw new Error("Preço mensal Stripe inválido para montar o cupom de R$1.");
+  if (!Number.isInteger(regularPriceAmountCents) || regularPriceAmountCents <= FIRST_MONTH_PROMO_PRICE_CENTS) {
+    throw new Error("Preço Stripe inválido para montar o cupom de R$1.");
   }
 
-  const amountOff = monthlyPriceAmountCents - FIRST_MONTH_PROMO_PRICE_CENTS;
+  const amountOff = regularPriceAmountCents - FIRST_MONTH_PROMO_PRICE_CENTS;
 
   if (existingCouponId) {
     try {
@@ -104,11 +105,12 @@ export async function ensureFirstMonthStripeCoupon(
     amount_off: amountOff,
     currency: "brl",
     duration: "once",
-    name: "EasyCare 1º mês R$1",
+    name: plan ? `EasyCare 1º mês R$1 (${plan})` : "EasyCare 1º mês R$1",
     metadata: {
       easycare: FIRST_MONTH_PROMO_KEY,
       firstMonthPriceCents: String(FIRST_MONTH_PROMO_PRICE_CENTS),
-      regularPriceCents: String(monthlyPriceAmountCents),
+      regularPriceCents: String(regularPriceAmountCents),
+      ...(plan ? { billingPlan: plan } : {}),
     },
   });
 

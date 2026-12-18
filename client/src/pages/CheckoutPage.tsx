@@ -211,11 +211,6 @@ export default function CheckoutPage() {
   });
 
   const promoOffer = billingStatusQuery.data?.promoOffer;
-  useEffect(() => {
-    if (!promoOffer) return;
-    setSelectedPlan("monthly");
-    setPlanTouched(true);
-  }, [promoOffer]);
 
   const monthlyPlan = billingPlansQuery.data?.plans.find((plan) => plan.id === "monthly") ?? null;
   const semiannualPlan = billingPlansQuery.data?.plans.find((plan) => plan.id === "semiannual") ?? null;
@@ -578,12 +573,12 @@ export default function CheckoutPage() {
 
                 {promoOffer ? (
                   <div className="mt-4 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
-                    Oferta de ano novo: plano mensal com <strong>{promoOffer.firstMonthPriceLabel}</strong> no 1º mês.
+                    Oferta de ano novo: qualquer plano com <strong>{promoOffer.firstMonthPriceLabel}</strong> na 1ª cobrança.
                   </div>
                 ) : null}
 
-                <div className={`mt-4 grid gap-4 ${promoOffer ? "md:grid-cols-1 max-w-md" : "md:grid-cols-3"}`}>
-                  {(promoOffer ? planCards.filter((plan) => plan.id === "monthly" || plan.id === "custom") : planCards).map((plan) => {
+                <div className="mt-4 grid gap-4 md:grid-cols-3">
+                  {planCards.map((plan) => {
                     const isSelected = selectedPlan === plan.id;
                     const Icon = plan.icon;
                     const isGreen = plan.tone === "green";
@@ -592,7 +587,7 @@ export default function CheckoutPage() {
                         key={plan.id}
                         type="button"
                         aria-pressed={isSelected}
-                        disabled={!plan.configured || checkoutStarted || Boolean(promoOffer && plan.id !== "monthly" && plan.id !== "custom")}
+                        disabled={!plan.configured || checkoutStarted}
                         onClick={() => {
                           setSelectedPlan(plan.id);
                           setPlanTouched(true);
@@ -687,12 +682,12 @@ export default function CheckoutPage() {
                   <div>
                     <p className="text-sm font-extrabold text-[#0B5CAB]">
                       {promoOffer
-                        ? "A oferta de R$ 1,00 vale no plano mensal."
+                        ? "A oferta de R$ 1,00 vale na 1ª cobrança de qualquer plano."
                         : "Todos os planos oferecem os mesmos recursos."}
                     </p>
                     <p className="mt-0.5 text-xs leading-5">
                       {promoOffer
-                        ? `Até ${monthlyPlan?.patientLimit ?? 30} pacientes. Semestral e anual voltam disponíveis quando a promoção terminar.`
+                        ? "Depois cobra o valor cheio do ciclo (mensal, semestral ou anual). Limites: 30, 40 e 60 pacientes."
                         : "A diferença está no período contratado, na economia e no limite de pacientes: 30 no mensal, 40 no semestral e 60 no anual."}
                     </p>
                   </div>
