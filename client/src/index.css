@@ -1,76 +1,17 @@
 @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=Inter:wght@400;500;600&display=swap');
+@import "./theme-tokens.css";
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  --font-display: 'Plus Jakarta Sans', sans-serif;
-  --font-body: 'Inter', sans-serif;
-
-  /* ===== EasyCare Brand Palette =====
-   * Deep Blue:    #0A0F2C → sidebar/dark
-   * Primary Blue: #1F6FEB → actions
-   * Cyan:         #22D3EE → accent
-   * Green:        #22C55E → success
-   * White:        #F8FAFC → surface
-   */
-
-  /* Content area */
-  --background: 216 33% 97%;
-  --foreground: 232 63% 11%;
-
-  --card: 0 0% 100%;
-  --card-foreground: 232 63% 11%;
-
-  --popover: 0 0% 100%;
-  --popover-foreground: 232 63% 11%;
-
-  /* Primary = #1F6FEB */
-  --primary: 218 83% 52%;
-  --primary-foreground: 0 0% 100%;
-
-  /* Secondary = soft blue */
-  --secondary: 218 60% 94%;
-  --secondary-foreground: 218 83% 40%;
-
-  --muted: 216 25% 94%;
-  --muted-foreground: 218 20% 48%;
-
-  /* Accent = #22D3EE cyan */
-  --accent: 188 83% 53%;
-  --accent-foreground: 232 63% 11%;
-
-  --destructive: 0 84% 60%;
-  --destructive-foreground: 0 0% 100%;
-
-  --border: 218 30% 88%;
-  --input: 218 30% 88%;
-  --ring: 218 83% 52%;
-
-  /* Sidebar = #0A0F2C deep blue */
-  --sidebar: 232 63% 11%;
-  --sidebar-foreground: 210 30% 88%;
-  --sidebar-border: 232 50% 17%;
-  --sidebar-ring: 218 83% 52%;
-  --sidebar-primary: 218 83% 52%;
-  --sidebar-primary-foreground: 0 0% 100%;
-  --sidebar-accent: 232 50% 17%;
-  --sidebar-accent-foreground: 210 30% 88%;
-
-  /* Chart colors */
-  --chart-1: 218 83% 52%;
-  --chart-2: 188 83% 53%;
-  --chart-3: 142 69% 45%;
-  --chart-4: 43 96% 56%;
-  --chart-5: 0 84% 60%;
-
-  --radius: 0.75rem;
-}
-
 @layer base {
   * {
     @apply border-border;
+  }
+
+  html.dark body {
+    background-color: var(--app-canvas);
   }
 
   body {

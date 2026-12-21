@@ -44,6 +44,7 @@ import FamilyPortalHome from "@/pages/FamilyPortalHome";
 import NotFound from "@/pages/not-found";
 import { CaduSupportChat } from "@/components/CaduSupportChat";
 import { CookieConsentBanner } from "@/components/CookieConsentBanner";
+import { ThemeProvider } from "@/hooks/use-theme";
 
 function AccessDenied() {
   return (
@@ -202,12 +203,14 @@ function Router() {
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <Toaster />
-        <Router />
-        <CookieConsentBanner />
-        <CaduSupportChat />
-      </TooltipProvider>
+      <ThemeProvider>
+        <TooltipProvider>
+          <Toaster />
+          <Router />
+          <CookieConsentBanner />
+          <CaduSupportChat />
+        </TooltipProvider>
+      </ThemeProvider>
     </QueryClientProvider>
   );
 }

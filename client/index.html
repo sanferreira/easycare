@@ -8,6 +8,27 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/icons/easycare-apple-touch.png" />
     <meta name="theme-color" content="#0A0F2C" />
+    <script>
+      (function () {
+        try {
+          var path = (location.pathname || "/").replace(/\/+$/, "") || "/";
+          var publicExact = { "/": 1, "/login": 1, "/signup": 1, "/cadastro": 1, "/esqueci-a-senha": 1, "/redefinir-senha": 1, "/termos": 1, "/privacidade": 1, "/checkout": 1, "/portal": 1 };
+          var isPublic = publicExact[path] || path.indexOf("/portal/") === 0 || path.indexOf("/billing") === 0;
+          var theme = localStorage.getItem("easycare-theme") === "dark" ? "dark" : "light";
+          if (!isPublic && theme === "dark") {
+            document.documentElement.classList.add("dark");
+            document.documentElement.style.colorScheme = "dark";
+          } else {
+            document.documentElement.classList.remove("dark");
+            document.documentElement.style.colorScheme = "light";
+          }
+          document.documentElement.dataset.appTheme = isPublic ? "light" : theme;
+          requestAnimationFrame(function () {
+            document.documentElement.classList.add("theme-ready");
+          });
+        } catch (e) {}
+      })();
+    </script>
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="EasyCare" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />

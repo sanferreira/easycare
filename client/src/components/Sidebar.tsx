@@ -25,6 +25,7 @@ import { canAccessRoute, ROLE_LABELS } from "@/lib/permissions";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { NotificationCenter } from "@/components/NotificationCenter";
+import { ThemeToggle } from "@/components/ThemeToggle";
 
 const allNavItems = [
   { href: "/app", label: "Dashboard", icon: LayoutDashboard },
@@ -86,7 +87,7 @@ function NavContent({ onClose }: { onClose?: () => void }) {
 
   return (
     <div
-      className="flex flex-col h-full"
+      className="easycare-app-sidebar flex flex-col h-full"
       style={{ background: "linear-gradient(180deg, #0D1535 0%, #0A0F2C 100%)" }}
     >
       <div className="px-5 pt-6 pb-5 border-b border-white/[0.07]">
@@ -153,6 +154,7 @@ function NavContent({ onClose }: { onClose?: () => void }) {
             </p>
           </div>
         </div>
+        <ThemeToggle variant="sidebar" />
         <button
           onClick={() => {
             logout();
@@ -200,7 +202,8 @@ export function Sidebar() {
             </p>
             <p className="text-[11px] text-muted-foreground">Gestão Inteligente</p>
           </div>
-          <div className="ml-auto">
+          <div className="ml-auto flex items-center gap-2">
+            <ThemeToggle />
             <NotificationCenter surface="light" />
           </div>
         </div>

@@ -1,0 +1,378 @@
+/* EasyCare design tokens — light (default, unchanged) and dark (authenticated app). */
+
+:root {
+  --font-display: "Plus Jakarta Sans", sans-serif;
+  --font-body: "Inter", sans-serif;
+
+  --background: 216 33% 97%;
+  --foreground: 232 63% 11%;
+
+  --card: 0 0% 100%;
+  --card-foreground: 232 63% 11%;
+  --card-border: hsl(218 30% 88%);
+
+  --popover: 0 0% 100%;
+  --popover-foreground: 232 63% 11%;
+  --popover-border: hsl(218 30% 88%);
+
+  --primary: 218 83% 52%;
+  --primary-foreground: 0 0% 100%;
+  --primary-border: hsl(218 83% 52%);
+
+  --secondary: 218 60% 94%;
+  --secondary-foreground: 218 83% 40%;
+  --secondary-border: hsl(218 60% 88%);
+
+  --muted: 216 25% 94%;
+  --muted-foreground: 218 20% 48%;
+  --muted-border: hsl(216 25% 88%);
+
+  --accent: 188 83% 53%;
+  --accent-foreground: 232 63% 11%;
+  --accent-border: hsl(188 70% 46%);
+
+  --destructive: 0 84% 60%;
+  --destructive-foreground: 0 0% 100%;
+  --destructive-border: hsl(0 84% 52%);
+
+  --border: 218 30% 88%;
+  --input: 218 30% 88%;
+  --ring: 218 83% 52%;
+
+  --sidebar: 232 63% 11%;
+  --sidebar-foreground: 210 30% 88%;
+  --sidebar-border: 232 50% 17%;
+  --sidebar-ring: 218 83% 52%;
+  --sidebar-primary: 218 83% 52%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-primary-border: hsl(218 83% 52%);
+  --sidebar-accent: 232 50% 17%;
+  --sidebar-accent-foreground: 210 30% 88%;
+  --sidebar-accent-border: hsl(232 50% 22%);
+
+  --chart-1: 218 83% 52%;
+  --chart-2: 188 83% 53%;
+  --chart-3: 142 69% 45%;
+  --chart-4: 43 96% 56%;
+  --chart-5: 0 84% 60%;
+
+  --radius: 0.75rem;
+
+  --app-canvas: #f6f9fc;
+  --app-header: rgb(255 255 255 / 0.85);
+  --app-footer: rgb(255 255 255 / 0.7);
+  --elevated: 0 0% 100%;
+  --placeholder: 218 20% 48%;
+  --shadow-card: 0 1px 2px rgb(15 23 42 / 0.06);
+  --shadow-elevated: 0 16px 40px rgb(10 15 44 / 0.12);
+}
+
+html.dark {
+  --background: 222 47% 11%;
+  --foreground: 210 40% 96%;
+
+  --card: 217 33% 17%;
+  --card-foreground: 210 40% 96%;
+  --card-border: hsl(215 25% 27%);
+
+  --popover: 215 32% 22%;
+  --popover-foreground: 210 40% 96%;
+  --popover-border: hsl(215 25% 27%);
+
+  --primary: 217 91% 60%;
+  --primary-foreground: 0 0% 100%;
+  --primary-border: hsl(217 91% 60%);
+
+  --secondary: 217 28% 20%;
+  --secondary-foreground: 213 27% 84%;
+  --secondary-border: hsl(215 25% 27%);
+
+  --muted: 217 28% 20%;
+  --muted-foreground: 215 20% 65%;
+  --muted-border: hsl(215 25% 27%);
+
+  --accent: 217 28% 22%;
+  --accent-foreground: 210 40% 96%;
+  --accent-border: hsl(215 25% 32%);
+
+  --destructive: 0 72% 55%;
+  --destructive-foreground: 210 40% 98%;
+  --destructive-border: hsl(0 72% 48%);
+
+  --border: 215 25% 27%;
+  --input: 215 22% 30%;
+  --ring: 217 91% 60%;
+
+  --sidebar: 221 39% 11%;
+  --sidebar-foreground: 213 27% 84%;
+  --sidebar-border: 215 25% 18%;
+  --sidebar-ring: 217 91% 60%;
+  --sidebar-primary: 217 91% 60%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-primary-border: hsl(217 91% 60%);
+  --sidebar-accent: 217 28% 18%;
+  --sidebar-accent-foreground: 210 40% 96%;
+  --sidebar-accent-border: hsl(215 25% 24%);
+
+  --chart-1: 217 91% 60%;
+  --chart-2: 187 85% 53%;
+  --chart-3: 142 64% 52%;
+  --chart-4: 43 96% 58%;
+  --chart-5: 0 72% 62%;
+
+  --app-canvas: #0f172a;
+  --app-header: rgb(17 24 39 / 0.88);
+  --app-footer: rgb(17 24 39 / 0.78);
+  --elevated: 215 32% 22%;
+  --placeholder: 215 16% 47%;
+  --shadow-card: 0 1px 0 rgb(255 255 255 / 0.04), 0 12px 28px rgb(2 6 23 / 0.28);
+  --shadow-elevated: 0 20px 48px rgb(2 6 23 / 0.45);
+}
+
+html.theme-ready {
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.theme-ready {
+    transition: none;
+  }
+}
+
+/* Hardcoded light surfaces inside the authenticated app remap under .dark.
+   Public pages never receive the .dark class, so landing/login/checkout stay intact. */
+html.dark .bg-white,
+html.dark .bg-white\/95,
+html.dark .bg-white\/90,
+html.dark .bg-white\/85,
+html.dark .bg-white\/80,
+html.dark .bg-white\/70 {
+  background-color: hsl(var(--card)) !important;
+}
+
+/* Keep intended white accents on the dark sidebar and switch thumbs */
+html.dark .easycare-app-sidebar .bg-white\/80,
+html.dark .easycare-app-sidebar .bg-white\/10,
+html.dark button[role="switch"] .bg-white,
+html.dark [data-testid="toggle-portal-access"] .bg-white,
+html.dark [role="switch"] > span {
+  background-color: #f8fafc !important;
+}
+
+html.dark .bg-slate-50,
+html.dark .bg-slate-100,
+html.dark .bg-gray-50,
+html.dark .bg-gray-100,
+html.dark .bg-\[\#F6F9FC\],
+html.dark .bg-\[\#F7FBFC\],
+html.dark .bg-\[\#F8FBFF\],
+html.dark .bg-\[\#F8FAFC\],
+html.dark .bg-\[\#F4F7FA\],
+html.dark .bg-\[\#EEF6F8\] {
+  background-color: hsl(var(--muted)) !important;
+}
+
+html.dark .bg-\[\#E8EEF5\],
+html.dark .bg-\[\#EFF6FF\] {
+  background-color: hsl(var(--elevated)) !important;
+}
+
+html.dark .hover\:bg-white:hover,
+html.dark .hover\:bg-slate-50:hover,
+html.dark .hover\:bg-slate-100:hover,
+html.dark .hover\:bg-\[\#F1F5F9\]:hover,
+html.dark .hover\:bg-\[\#F8FBFF\]:hover,
+html.dark .hover\:bg-white\/80:hover {
+  background-color: hsl(var(--elevated)) !important;
+}
+
+html.dark .text-slate-950,
+html.dark .text-slate-900,
+html.dark .text-slate-800,
+html.dark .text-gray-900,
+html.dark .text-sky-950,
+html.dark .text-blue-950,
+html.dark .text-\[\#0A0F2C\],
+html.dark .text-\[\#05203C\],
+html.dark .text-\[\#0F172A\],
+html.dark .text-\[\#10233F\],
+html.dark .text-\[\#1E293B\],
+html.dark .text-\[\#25314B\] {
+  color: hsl(var(--foreground)) !important;
+}
+
+html.dark .text-slate-700,
+html.dark .text-slate-600,
+html.dark .text-\[\#3F5168\],
+html.dark .text-\[\#53657A\],
+html.dark .text-\[\#4B6278\],
+html.dark .text-\[\#65758B\] {
+  color: hsl(213 27% 84%) !important;
+}
+
+html.dark .text-slate-500,
+html.dark .text-slate-400,
+html.dark .text-gray-500,
+html.dark .placeholder\:text-slate-400::placeholder {
+  color: hsl(var(--muted-foreground)) !important;
+}
+
+html.dark .text-\[\#0B5CAB\],
+html.dark .text-\[\#1F6FEB\] {
+  color: hsl(217 91% 72%) !important;
+}
+
+html.dark .border-\[\#C7D6E6\] {
+  border-color: hsl(var(--border)) !important;
+}
+
+html.dark .text-\[\#0891B2\] {
+  color: #67e8f9 !important;
+}
+
+html.dark .border-slate-200,
+html.dark .border-slate-200\/80,
+html.dark .border-slate-100,
+html.dark .border-gray-200,
+html.dark .border-\[\#D8E7F5\],
+html.dark .border-\[\#E8EEF5\],
+html.dark .border-\[\#E2E8F0\],
+html.dark .border-\[\#D5E4F2\],
+html.dark .border-\[\#BFD8F6\],
+html.dark .border-\[\#0A0F2C\]\/15 {
+  border-color: hsl(var(--border)) !important;
+}
+
+html.dark .bg-\[\#F0F8FF\] {
+  background-color: rgb(31 111 235 / 0.14) !important;
+}
+
+/* Status badges with inline light pastels remain readable on dark surfaces */
+html.dark [style*="#FEF3C7"] {
+  background-color: rgb(245 158 11 / 0.18) !important;
+}
+html.dark [style*="#DCFCE7"] {
+  background-color: rgb(34 197 94 / 0.18) !important;
+}
+html.dark [style*="#FEE2E2"] {
+  background-color: rgb(239 68 68 / 0.18) !important;
+}
+html.dark [style*="#F3F4F6"] {
+  background-color: rgb(148 163 184 / 0.16) !important;
+}
+html.dark [style*="#EDE9FE"] {
+  background-color: rgb(139 92 246 / 0.18) !important;
+}
+
+html.dark .bg-red-50 {
+  background-color: rgb(239 68 68 / 0.12) !important;
+}
+html.dark .text-red-900,
+html.dark .text-red-800,
+html.dark .text-red-700 {
+  color: #fecaca !important;
+}
+html.dark .border-red-200 {
+  border-color: rgb(248 113 113 / 0.35) !important;
+}
+
+html.dark .bg-amber-50,
+html.dark .bg-orange-50 {
+  background-color: rgb(245 158 11 / 0.12) !important;
+}
+html.dark .text-amber-900,
+html.dark .text-amber-800,
+html.dark .text-amber-700,
+html.dark .text-orange-900,
+html.dark .text-orange-700 {
+  color: #fde68a !important;
+}
+html.dark .border-amber-200,
+html.dark .border-orange-200 {
+  border-color: rgb(251 191 36 / 0.35) !important;
+}
+
+html.dark .bg-blue-50,
+html.dark .bg-blue-50\/70,
+html.dark .bg-cyan-50,
+html.dark .bg-sky-50,
+html.dark .bg-sky-50\/60,
+html.dark .hover\:bg-cyan-100:hover,
+html.dark .hover\:bg-orange-100:hover {
+  background-color: rgb(31 111 235 / 0.14) !important;
+}
+
+html.dark .text-sky-700,
+html.dark .text-sky-950 {
+  color: #7dd3fc !important;
+}
+html.dark .text-blue-900,
+html.dark .text-blue-800,
+html.dark .text-blue-700,
+html.dark .text-cyan-700 {
+  color: #bfdbfe !important;
+}
+html.dark .border-blue-200,
+html.dark .border-cyan-200 {
+  border-color: rgb(96 165 250 / 0.35) !important;
+}
+
+html.dark .bg-emerald-50,
+html.dark .bg-green-50 {
+  background-color: rgb(34 197 94 / 0.12) !important;
+}
+html.dark .text-emerald-800,
+html.dark .text-emerald-700,
+html.dark .text-green-800 {
+  color: #bbf7d0 !important;
+}
+html.dark .border-emerald-200,
+html.dark .border-green-200 {
+  border-color: rgb(74 222 128 / 0.35) !important;
+}
+
+/* Featured KPI used inverted light/dark in the light theme */
+html.dark .bg-foreground {
+  background-color: hsl(var(--elevated)) !important;
+}
+html.dark .text-background,
+html.dark .text-background\/70,
+html.dark .text-background\/65 {
+  color: hsl(var(--foreground)) !important;
+}
+
+html.dark .ec-card,
+html.dark .shadcn-card {
+  box-shadow: var(--shadow-card);
+}
+
+html.dark .easycare-app-sidebar {
+  background: linear-gradient(180deg, #111827 0%, #0f172a 100%) !important;
+}
+
+html.dark input,
+html.dark textarea,
+html.dark select {
+  color-scheme: dark;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: hsl(var(--placeholder));
+}
+
+html.dark :focus-visible {
+  outline-color: hsl(var(--ring));
+}
+
+html.dark .recharts-cartesian-axis-tick text,
+html.dark .recharts-legend-item-text {
+  fill: hsl(var(--muted-foreground));
+  color: hsl(var(--muted-foreground));
+}
+
+html.dark .recharts-default-tooltip {
+  background-color: hsl(var(--popover)) !important;
+  border-color: hsl(var(--border)) !important;
+  color: hsl(var(--foreground)) !important;
+}

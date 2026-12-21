@@ -4,6 +4,7 @@ import { Link, useLocation } from "wouter";
 import { AlertTriangle, ArrowRight, HeartPulse, MessageCircle, ShieldCheck } from "lucide-react";
 import { Sidebar } from "@/components/Sidebar";
 import { NotificationCenter } from "@/components/NotificationCenter";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { useAuth } from "@/hooks/use-auth";
 import { buildSupportWhatsappUrl, supportWhatsappDisplay } from "@/lib/contact";
 
@@ -84,10 +85,10 @@ export function AppShell({ children }: AppShellProps) {
   const supportUrl = buildSupportWhatsappUrl("Olá! Preciso de ajuda com a cobrança do EasyCare.");
 
   return (
-    <div className="min-h-screen bg-[#F6F9FC] md:flex">
+    <div className="easycare-authenticated min-h-screen bg-[var(--app-canvas)] md:flex">
       <Sidebar />
       <main className="flex min-h-screen flex-1 flex-col md:pl-64">
-        <header className="sticky top-0 z-20 hidden border-b border-slate-200/80 bg-white/85 backdrop-blur md:block">
+        <header className="sticky top-0 z-20 hidden border-b border-slate-200/80 bg-[var(--app-header)] backdrop-blur md:block">
           <div className="flex h-16 items-center justify-between px-6 lg:px-8">
             <div className="min-w-0">
               <p className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-400">
@@ -102,6 +103,7 @@ export function AppShell({ children }: AppShellProps) {
                 <ShieldCheck className="h-4 w-4 text-[#1F6FEB]" />
                 Ambiente seguro
               </div>
+              <ThemeToggle />
               <NotificationCenter surface="light" />
             </div>
           </div>
@@ -154,7 +156,7 @@ export function AppShell({ children }: AppShellProps) {
           </div>
         </div>
 
-        <footer className="border-t border-slate-200/80 bg-white/70 px-4 py-4 backdrop-blur md:px-6 lg:px-8">
+        <footer className="border-t border-slate-200/80 bg-[var(--app-footer)] px-4 py-4 backdrop-blur md:px-6 lg:px-8">
           <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-3 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-2">
               <HeartPulse className="h-4 w-4 text-[#22D3EE]" />
