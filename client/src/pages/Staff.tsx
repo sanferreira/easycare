@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useStaff, useCreateStaff, useUpdateStaff } from "@/hooks/use-staff";
 import { useEnvironmentSettings } from "@/hooks/use-environment-settings";
+import { useAuth } from "@/hooks/use-auth";
+import { canEditRoute } from "@/lib/permissions";
 import { useConfirmDialog } from "@/hooks/use-confirm-dialog";
 import { useToast } from "@/hooks/use-toast";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
@@ -509,8 +511,8 @@ function StaffEmptyState({
 }: {
   title: string;
   text: string;
-  actionLabel: string;
-  onAction: () => void;
+  actionLabel?: string;
+  onAction?: () => void;
 }) {
   return (
     <div className="flex min-h-[220px] flex-col items-center justify-center rounded-xl border border-dashed border-border bg-muted/20 px-4 py-8 text-center">
@@ -519,10 +521,12 @@ function StaffEmptyState({
       </div>
       <p className="mt-3 text-sm font-semibold text-foreground">{title}</p>
       <p className="mt-1 max-w-sm text-xs leading-5 text-muted-foreground">{text}</p>
-      <Button className="mt-4 gap-2" onClick={onAction}>
-        <Plus className="h-4 w-4" />
-        {actionLabel}
-      </Button>
+      {actionLabel && onAction ? (
+        <Button className="mt-4 gap-2" onClick={onAction}>
+          <Plus className="h-4 w-4" />
+          {actionLabel}
+        </Button>
+      ) : null}
     </div>
   );
 }
@@ -532,6 +536,13 @@ type StaffListFilter = "all" | "active" | "inactive" | "reserva" | "demitido" | 
 export default function Staff() {
   const { data: staff, isLoading, isError, refetch } = useStaff();
   const { data: environmentSettings } = useEnvironmentSettings();
+  const { user } = useAuth();
+  const canEditStaff = Boolean(user?.isSuperAdmin) || canEditRoute(
+    user?.role,
+    "/staff",
+    environmentSettings?.roleRoutes,
+    environmentSettings?.roleEditRoutes,
+  );
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingStaff, setEditingStaff] = useState<StaffMember | null>(null);
   const [search, setSearch] = useState("");
@@ -682,9 +693,11 @@ export default function Staff() {
               Colaboradores da instituição, com jornada, vínculo e acesso ao portal.
             </p>
           </div>
-          <Button onClick={openCreate} className="w-full shadow-lg shadow-primary/20 sm:w-auto">
-            <Plus className="mr-2 h-4 w-4" /> Novo colaborador
-          </Button>
+          {canEditStaff ? (
+            <Button onClick={openCreate} className="w-full shadow-lg shadow-primary/20 sm:w-auto">
+              <Plus className="mr-2 h-4 w-4" /> Novo colaborador
+            </Button>
+          ) : null}
         </div>
       </div>
 
@@ -782,8 +795,8 @@ export default function Staff() {
         <StaffEmptyState
           title="Nenhum colaborador cadastrado"
           text="Cadastre a equipe para organizar escalas, plantões e acesso ao portal."
-          actionLabel="Cadastrar colaborador"
-          onAction={openCreate}
+          actionLabel={canEditStaff ? "Cadastrar colaborador" : undefined}
+          onAction={canEditStaff ? openCreate : undefined}
         />
       ) : filteredStaff.length === 0 ? (
         <div className="flex min-h-[180px] flex-col items-center justify-center rounded-xl border border-dashed border-border bg-muted/20 px-4 py-8 text-center">
@@ -844,28 +857,30 @@ export default function Staff() {
                         </div>
                         {member.phone ? <p>{maskPhoneBR(member.phone)}</p> : null}
                       </div>
-                      <div className="mt-3 flex items-center gap-2">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="flex-1"
-                          onClick={() => openEdit(member)}
-                          data-testid={`button-edit-staff-${member.id}`}
-                        >
-                          Editar
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                          aria-label={`Excluir ${member.name}`}
-                          disabled={deleteMutation.isPending}
-                          onClick={() => askDelete(member)}
-                          data-testid={`button-delete-staff-${member.id}`}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      </div>
+                      {canEditStaff ? (
+                        <div className="mt-3 flex items-center gap-2">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="flex-1"
+                            onClick={() => openEdit(member)}
+                            data-testid={`button-edit-staff-${member.id}`}
+                          >
+                            Editar
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                            aria-label={`Excluir ${member.name}`}
+                            disabled={deleteMutation.isPending}
+                            onClick={() => askDelete(member)}
+                            data-testid={`button-delete-staff-${member.id}`}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      ) : null}
                     </div>
                   </div>
                 </div>
@@ -924,27 +939,29 @@ export default function Staff() {
                           <StaffStatusBadge active={!!member.active} />
                         </TableCell>
                         <TableCell className="text-right">
-                          <div className="flex items-center justify-end gap-1">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => openEdit(member)}
-                              data-testid={`button-edit-staff-${member.id}`}
-                            >
-                              Editar
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                              aria-label={`Excluir ${member.name}`}
-                              disabled={deleteMutation.isPending}
-                              onClick={() => askDelete(member)}
-                              data-testid={`button-delete-staff-${member.id}`}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
-                          </div>
+                          {canEditStaff ? (
+                            <div className="flex items-center justify-end gap-1">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => openEdit(member)}
+                                data-testid={`button-edit-staff-${member.id}`}
+                              >
+                                Editar
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                                aria-label={`Excluir ${member.name}`}
+                                disabled={deleteMutation.isPending}
+                                onClick={() => askDelete(member)}
+                                data-testid={`button-delete-staff-${member.id}`}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </div>
+                          ) : null}
                         </TableCell>
                       </TableRow>
                     );

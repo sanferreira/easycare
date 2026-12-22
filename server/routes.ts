@@ -5512,8 +5512,8 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       next(error);
     }
   });
-  // Escrita: somente admin
-  app.post("/api/staff", requireAuth, requireRole(...STAFF_MGMT_ROLES), async (req, res, next) => {
+  // Escrita: quem tem edição no módulo Equipe, conforme o Ambiente.
+  app.post("/api/staff", requireAuth, async (req, res, next) => {
     try {
       const orgId = getOrgId(req);
       const payload = { ...req.body } as Record<string, unknown>;
@@ -5582,7 +5582,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       next(error);
     }
   });
-  app.put("/api/staff/:id", requireAuth, requireRole(...STAFF_MGMT_ROLES), async (req, res, next) => {
+  app.put("/api/staff/:id", requireAuth, async (req, res, next) => {
     try {
       const orgId = getOrgId(req);
       const payload = { ...req.body } as Record<string, unknown>;
@@ -5652,7 +5652,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
       next(error);
     }
   });
-  app.delete("/api/staff/:id", requireAuth, requireRole(...STAFF_MGMT_ROLES), async (req, res, next) => {
+  app.delete("/api/staff/:id", requireAuth, async (req, res, next) => {
     try {
       const orgId = getOrgId(req);
       await storage.deleteStaff(orgId, Number(req.params.id));
@@ -5680,7 +5680,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     }, "Tipo de arquivo não permitido. Use PDF, imagem ou Word."),
   });
 
-  app.get("/api/staff/:staffId/documents", requireAuth, requireRole(...STAFF_MGMT_ROLES), async (req, res) => {
+  app.get("/api/staff/:staffId/documents", requireAuth, async (req, res) => {
     const orgId = getOrgId(req);
     const staffId = Number(req.params.staffId);
     const member = await storage.getStaffMember(orgId, staffId);
@@ -5688,7 +5688,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     res.json(await storage.getStaffDocuments(orgId, staffId));
   });
 
-  app.post("/api/staff/:staffId/documents", requireAuth, requireRole(...STAFF_MGMT_ROLES), async (req, res) => {
+  app.post("/api/staff/:staffId/documents", requireAuth, async (req, res) => {
     try {
       const orgId = getOrgId(req);
       const staffId = Number(req.params.staffId);
@@ -5720,7 +5720,7 @@ export async function registerRoutes(httpServer: Server, app: Express): Promise<
     }
   });
 
-  app.delete("/api/staff-documents/:id", requireAuth, requireRole(...STAFF_MGMT_ROLES), async (req, res) => {
+  app.delete("/api/staff-documents/:id", requireAuth, async (req, res) => {
     const orgId = getOrgId(req);
     await storage.deleteStaffDocument(orgId, Number(req.params.id));
     res.status(204).send();
