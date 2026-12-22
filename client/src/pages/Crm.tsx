@@ -1465,7 +1465,7 @@ export default function CrmPage() {
               {paginatedOpportunities.map((opportunity) => {
                 const followUpSummary = getOpportunityFollowUpSummary(opportunity);
                 return (
-                  <div key={opportunity.id} className={`rounded-lg border bg-background p-3 ${followUpSummary.hasAlert ? "border-red-300" : "border-border"}`}>
+                  <div key={opportunity.id} className={`rounded-lg border bg-background p-3 ${followUpSummary.hasAlert ? "border-red-300 bg-red-50/40 dark:border-red-400/40 dark:bg-red-500/15" : "border-border"}`}>
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <p className="truncate text-sm font-semibold text-foreground">{opportunity.title}</p>
@@ -1567,7 +1567,7 @@ export default function CrmPage() {
                   {paginatedOpportunities.map((opportunity) => {
                     const followUpSummary = getOpportunityFollowUpSummary(opportunity);
                     return (
-                      <TableRow key={opportunity.id} className={followUpSummary.hasAlert ? "bg-red-50/40" : undefined}>
+                      <TableRow key={opportunity.id} className={followUpSummary.hasAlert ? "bg-red-50/40 dark:bg-red-500/15" : undefined}>
                         <TableCell className="max-w-[280px]">
                           <p className="truncate text-sm font-semibold text-foreground">{opportunity.title}</p>
                           <p className="truncate text-xs text-muted-foreground">{opportunity.contactName || "Sem contato"}</p>

@@ -56,7 +56,7 @@ export function WhatsNewModal() {
         aria-labelledby="whats-new-title"
         className="relative z-[1] flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-3xl border border-border bg-card text-card-foreground shadow-[0_28px_80px_rgba(10,15,44,0.28)]"
       >
-        <div className="relative overflow-hidden border-b border-border/70 bg-muted/30 px-5 pb-2 pt-5 sm:px-7 sm:pt-6">
+        <div className="relative shrink-0 overflow-hidden border-b border-border/70 bg-muted/30 px-5 pb-3 pt-5 sm:px-7 sm:pb-4 sm:pt-6">
           <button
             type="button"
             onClick={handleClose}
@@ -76,7 +76,7 @@ export function WhatsNewModal() {
                 draggable={false}
               />
             </div>
-            <div className="min-w-0 flex-1 pb-4 sm:pb-6">
+            <div className="min-w-0 flex-1 pb-1 sm:pb-2">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-2.5 py-1 text-[11px] font-semibold text-primary">
                 <Sparkles className="h-3.5 w-3.5" />
                 Novidade · {formatPatchNoteDate(release.date)}
@@ -107,7 +107,7 @@ export function WhatsNewModal() {
           </ul>
         </div>
 
-        <div className="flex flex-col gap-2 border-t border-border/70 px-5 py-4 sm:flex-row sm:px-7">
+        <div className="flex shrink-0 flex-col gap-2 border-t border-border/70 px-5 py-4 sm:flex-row sm:px-7">
           <Link href="/novidades" onClick={handleClose} className="sm:flex-1">
             <span className="inline-flex h-11 w-full items-center justify-center rounded-xl border border-border bg-background px-4 text-sm font-semibold text-foreground transition hover:bg-muted">
               Ver todas as novidades

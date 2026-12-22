@@ -264,8 +264,9 @@ html.dark [style*="#EDE9FE"] {
   background-color: rgb(139 92 246 / 0.18) !important;
 }
 
-html.dark .bg-red-50 {
-  background-color: rgb(239 68 68 / 0.12) !important;
+html.dark .bg-red-50,
+html.dark .bg-red-50\/40 {
+  background-color: rgb(239 68 68 / 0.16) !important;
 }
 html.dark .text-red-900,
 html.dark .text-red-800,
