@@ -3,79 +3,181 @@ import { useAuth } from "@/hooks/use-auth";
 import { useResidents } from "@/hooks/use-residents";
 import { useQuery } from "@tanstack/react-query";
 import {
-  Users, BedDouble, Pill, AlertCircle, Calendar, TrendingUp,
-  Activity, ArrowRight, ChevronRight, Download, BarChart2, PieChartIcon, Clock3,
+  Users,
+  BedDouble,
+  Pill,
+  AlertCircle,
+  Calendar,
+  TrendingUp,
+  Activity,
+  ArrowRight,
+  ChevronRight,
+  Download,
+  BarChart2,
+  PieChartIcon,
+  Clock3,
+  LayoutDashboard,
+  FileText,
+  ChevronDown,
+  type LucideIcon,
 } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { useLocation } from "wouter";
 import {
-  PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend,
-  BarChart, Bar, XAxis, YAxis, CartesianGrid,
+  PieChart,
+  Pie,
+  Cell,
+  ResponsiveContainer,
+  Tooltip,
+  Legend,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
 } from "recharts";
 import { useToast } from "@/hooks/use-toast";
+import { ROLE_LABELS } from "@/lib/permissions";
+import {
+  downloadOperationalReportXlsx,
+  printOperationalReport,
+  type OperationalReportData,
+} from "@/lib/operational-report";
+import { cn } from "@/lib/utils";
 
 const BRAND = {
-  blue:   "#1F6FEB",
-  cyan:   "#22D3EE",
-  green:  "#22C55E",
+  blue: "#1F6FEB",
+  cyan: "#22D3EE",
+  green: "#22C55E",
   yellow: "#F59E0B",
-  red:    "#EF4444",
-  purple: "#A855F7",
+  red: "#EF4444",
+  slate: "#64748B",
 };
 
-function KpiCard({ title, value, desc, icon: Icon, color, gradient, to }: {
-  title: string; value: string | number; desc: string;
-  icon: React.ComponentType<{ className?: string; style?: React.CSSProperties }>; color: string; gradient: string; to: string;
+function KpiCard({
+  title,
+  value,
+  desc,
+  icon: Icon,
+  color,
+  to,
+  alert = false,
+}: {
+  title: string;
+  value: string | number;
+  desc: string;
+  icon: LucideIcon;
+  color: string;
+  to: string;
+  alert?: boolean;
 }) {
   const [, navigate] = useLocation();
   return (
     <button
+      type="button"
       onClick={() => navigate(to)}
-      className="relative bg-card rounded-2xl border border-border/60 shadow-sm overflow-hidden p-5 group hover:shadow-md hover:border-border transition-all duration-200 text-left w-full cursor-pointer"
+      className={cn(
+        "relative w-full overflow-hidden rounded-2xl border bg-card/80 px-4 py-4 text-left shadow-sm transition-all hover:shadow-md",
+        alert ? "border-amber-200/80 hover:border-amber-300" : "border-border/60 hover:border-border",
+      )}
       data-testid={`kpi-card-${title.toLowerCase().replace(/\s+/g, "-")}`}
     >
-      <div className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none"
-        style={{ background: `linear-gradient(135deg, ${gradient}10 0%, transparent 60%)` }} />
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-sm font-medium text-muted-foreground">{title}</p>
-          <p className="text-3xl font-bold mt-1.5 text-foreground tracking-tight" style={{ fontFamily: "var(--font-display)" }}>{value}</p>
-          <p className="text-xs text-muted-foreground mt-1.5">{desc}</p>
+      <div
+        className="pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full opacity-[0.07]"
+        style={{ background: color }}
+      />
+      <div className="flex items-center gap-2.5">
+        <div
+          className="flex h-8 w-8 items-center justify-center rounded-xl"
+          style={{ background: `${color}16` }}
+        >
+          <Icon className="h-4 w-4" style={{ color }} />
         </div>
-        <div className="h-11 w-11 rounded-xl flex items-center justify-center shrink-0 transition-transform group-hover:scale-110" style={{ background: `${color}18` }}>
-          <Icon className="h-5 w-5" style={{ color }} />
-        </div>
+        <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">{title}</p>
       </div>
-      <div className="mt-4 flex items-center justify-between gap-2">
-        <div className="flex-1 h-1 rounded-full overflow-hidden" style={{ background: `${color}15` }}>
-          <div className="h-full rounded-full" style={{ background: `linear-gradient(90deg, ${color}, ${gradient})`, width: "65%" }} />
-        </div>
-        <span className="text-[10px] font-medium opacity-0 group-hover:opacity-60 transition-opacity" style={{ color }}>Ver →</span>
+      <p
+        className="mt-3 text-2xl font-semibold tracking-tight text-foreground"
+        style={{ fontFamily: "var(--font-display)" }}
+      >
+        {value}
+      </p>
+      <div className="mt-1.5 flex items-center justify-between gap-2">
+        <p className="truncate text-xs text-muted-foreground">{desc}</p>
+        <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/50" />
       </div>
     </button>
   );
 }
 
-function EmptyState({ title, text, actionLabel, to, icon: Icon = AlertCircle }: {
+function Panel({
+  title,
+  icon: Icon,
+  actionLabel,
+  onAction,
+  children,
+  className,
+}: {
+  title: string;
+  icon?: LucideIcon;
+  actionLabel?: string;
+  onAction?: () => void;
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <section className={cn("overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm", className)}>
+      <div className="flex items-center justify-between gap-2 border-b border-border/70 px-4 py-3">
+        <div className="flex min-w-0 items-center gap-2">
+          {Icon && <Icon className="h-4 w-4 shrink-0 text-primary" />}
+          <h2 className="truncate text-sm font-semibold text-foreground">{title}</h2>
+        </div>
+        {actionLabel && onAction && (
+          <button
+            type="button"
+            onClick={onAction}
+            className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-primary transition-colors hover:text-primary/80"
+          >
+            {actionLabel}
+            <ArrowRight className="h-3 w-3" />
+          </button>
+        )}
+      </div>
+      <div className="p-4">{children}</div>
+    </section>
+  );
+}
+
+function EmptyState({
+  title,
+  text,
+  actionLabel,
+  to,
+  icon: Icon = AlertCircle,
+}: {
   title: string;
   text: string;
   actionLabel: string;
   to: string;
-  icon?: React.ComponentType<{ className?: string }>;
+  icon?: LucideIcon;
 }) {
   const [, navigate] = useLocation();
   return (
-    <div className="flex min-h-[200px] flex-col items-center justify-center rounded-xl border border-dashed border-border bg-muted/20 px-4 py-8 text-center">
-      <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
+    <div className="flex min-h-[180px] flex-col items-center justify-center rounded-xl border border-dashed border-border bg-muted/20 px-4 py-8 text-center">
+      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
         <Icon className="h-5 w-5" />
       </div>
       <p className="mt-3 text-sm font-semibold text-foreground">{title}</p>
       <p className="mt-1 max-w-sm text-xs leading-5 text-muted-foreground">{text}</p>
-      <Button variant="outline" size="sm" className="mt-4 gap-2" onClick={() => navigate(to)}>
+      <Button variant="outline" size="sm" className="mt-4 h-8 gap-2 rounded-lg" onClick={() => navigate(to)}>
         {actionLabel}
         <ArrowRight className="h-3.5 w-3.5" />
       </Button>
@@ -86,10 +188,17 @@ function EmptyState({ title, text, actionLabel, to, icon: Icon = AlertCircle }: 
 const CustomTooltip = ({ active, payload, label }: any) => {
   if (!active || !payload?.length) return null;
   return (
-    <div className="bg-card border border-border rounded-xl shadow-lg px-3 py-2 text-sm">
-      {label && <p className="font-semibold text-foreground mb-1">{label}</p>}
+    <div className="rounded-xl border border-border bg-card px-3 py-2 text-sm shadow-lg">
+      {label && <p className="mb-1 font-semibold text-foreground">{label}</p>}
       {payload.map((p: any, i: number) => (
-        <p key={i} style={{ color: p.color ?? p.fill }}>{p.name}: <span className="font-semibold">{typeof p.value === "number" && p.name?.toLowerCase().includes("r$") ? `R$ ${p.value.toLocaleString("pt-BR")}` : p.value}</span></p>
+        <p key={i} style={{ color: p.color ?? p.fill }}>
+          {p.name}:{" "}
+          <span className="font-semibold">
+            {typeof p.value === "number" && p.name?.toLowerCase().includes("r$")
+              ? `R$ ${p.value.toLocaleString("pt-BR")}`
+              : p.value}
+          </span>
+        </p>
       ))}
     </div>
   );
@@ -101,25 +210,12 @@ const CustomPieLabel = ({ cx, cy, midAngle, innerRadius, outerRadius, percent }:
   const radius = innerRadius + (outerRadius - innerRadius) * 0.55;
   const x = cx + radius * Math.cos(-midAngle * RADIAN);
   const y = cy + radius * Math.sin(-midAngle * RADIAN);
-  return <text x={x} y={y} fill="white" textAnchor="middle" dominantBaseline="central" fontSize={11} fontWeight={700}>{`${(percent * 100).toFixed(0)}%`}</text>;
+  return (
+    <text x={x} y={y} fill="white" textAnchor="middle" dominantBaseline="central" fontSize={11} fontWeight={700}>
+      {`${(percent * 100).toFixed(0)}%`}
+    </text>
+  );
 };
-
-function downloadCSV(rows: string[][], filename: string) {
-  const sep = ";";
-  const content = rows
-    .map(row => row.map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(sep))
-    .join("\r\n");
-  // Encode as Windows-1252 (Latin-1) — padrão do Excel em pt-BR
-  const bytes = new Uint8Array(content.length);
-  for (let i = 0; i < content.length; i++) {
-    bytes[i] = content.charCodeAt(i) & 0xff;
-  }
-  const blob = new Blob([bytes], { type: "text/csv;charset=windows-1252;" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url; a.download = filename; a.click();
-  URL.revokeObjectURL(url);
-}
 
 export default function Dashboard() {
   const { data: stats, isLoading } = useStats();
@@ -185,69 +281,32 @@ export default function Dashboard() {
   const hour = now.getHours();
   const greeting = hour < 12 ? "Bom dia" : hour < 18 ? "Boa tarde" : "Boa noite";
   const timeClockPendingTotal =
-    (stats?.timeClockPendingApprovals ?? 0)
-    + (stats?.timeClockPendingAdjustments ?? 0)
-    + (stats?.timeClockIncompleteToday ?? 0)
-    + (stats?.timeClockOutOfRangeToday ?? 0);
+    (stats?.timeClockPendingApprovals ?? 0) +
+    (stats?.timeClockPendingAdjustments ?? 0) +
+    (stats?.timeClockIncompleteToday ?? 0) +
+    (stats?.timeClockOutOfRangeToday ?? 0);
   const totalResidents = stats?.totalResidents ?? 0;
-  const capacity = stats?.capacity ?? 0;
   const activeContracts = stats?.activeContracts ?? 0;
   const financialPendingTotal = fees.filter((fee: any) => fee.status === "pending" || fee.status === "overdue").length;
-  const operationHealthItems = [
-    {
-      title: "Pacientes ativos",
-      value: totalResidents,
-      helper: totalResidents === 0 ? "Cadastre o primeiro paciente para iniciar prontuário, família e financeiro." : `${totalResidents} de ${capacity} vagas do plano`,
-      to: "/residents",
-      color: BRAND.blue,
-    },
-    {
-      title: "Equipe ativa",
-      value: activeStaff.length,
-      helper: activeStaff.length === 0 ? "Cadastre cuidadores, enfermagem e gestores para operar escalas e ponto." : `${activeStaff.length} colaborador${activeStaff.length === 1 ? "" : "es"} com acesso operacional`,
-      to: "/staff",
-      color: BRAND.cyan,
-    },
-    {
-      title: "Escalas do mês",
-      value: shiftsThisMonth.length,
-      helper: shiftsThisMonth.length === 0 ? "Monte as escalas do mês para alimentar rotina e ponto eletrônico." : "Plantões programados neste mês",
-      to: "/escalas",
-      color: BRAND.purple,
-    },
-    {
-      title: "Ponto pendente",
-      value: timeClockPendingTotal,
-      helper: timeClockPendingTotal > 0 ? "Existem batidas, ajustes ou jornadas para revisar." : "Sem pendências críticas no ponto agora",
-      to: "/ponto-eletronico",
-      color: timeClockPendingTotal > 0 ? BRAND.red : BRAND.green,
-    },
-    {
-      title: "Financeiro pendente",
-      value: financialPendingTotal,
-      helper: financialPendingTotal > 0 ? "Há mensalidades pendentes ou vencidas para acompanhar." : "Sem mensalidades pendentes carregadas",
-      to: "/financeiro",
-      color: financialPendingTotal > 0 ? BRAND.yellow : BRAND.green,
-    },
-  ];
-  const setupGaps = [
-    totalResidents === 0 ? { label: "Sem pacientes", to: "/residents" } : null,
-    activeStaff.length === 0 ? { label: "Sem equipe", to: "/staff" } : null,
-    shiftsThisMonth.length === 0 ? { label: "Sem escala no mês", to: "/escalas" } : null,
-    financialPendingTotal === 0 && activeContracts === 0 ? { label: "Sem contratos/financeiro", to: "/financeiro" } : null,
-    totalResidents > 0 ? { label: "Revise familiares e portal", to: "/residents" } : null,
-  ].filter(Boolean) as Array<{ label: string; to: string }>;
+  const firstName = user?.name?.split(" ")[0] ?? "usuário";
 
-  // ── Chart data ──────────────────────────────────────────────────────────────
+  const setupGaps = [
+    totalResidents === 0 ? { label: "Cadastrar pacientes", to: "/residents" } : null,
+    activeStaff.length === 0 ? { label: "Cadastrar equipe", to: "/staff" } : null,
+    shiftsThisMonth.length === 0 ? { label: "Montar escala do mês", to: "/escalas" } : null,
+    financialPendingTotal === 0 && activeContracts === 0 ? { label: "Configurar financeiro", to: "/financeiro" } : null,
+  ].filter(Boolean) as Array<{ label: string; to: string }>;
 
   const feePieData = (() => {
     const groups = { paid: 0, pending: 0, overdue: 0 };
-    fees.forEach((f: any) => { if (f.status in groups) groups[f.status as keyof typeof groups]++; });
+    fees.forEach((f: any) => {
+      if (f.status in groups) groups[f.status as keyof typeof groups]++;
+    });
     return [
-      { name: "Pagos",     value: groups.paid,    color: BRAND.green  },
-      { name: "Pendentes", value: groups.pending,  color: BRAND.yellow },
-      { name: "Vencidos",  value: groups.overdue,  color: BRAND.red    },
-    ].filter(d => d.value > 0);
+      { name: "Pagos", value: groups.paid, color: BRAND.green },
+      { name: "Pendentes", value: groups.pending, color: BRAND.yellow },
+      { name: "Vencidos", value: groups.overdue, color: BRAND.red },
+    ].filter((d) => d.value > 0);
   })();
 
   const occurrenceBarData = (() => {
@@ -258,7 +317,9 @@ export default function Dashboard() {
     });
     return Object.entries(map).map(([type, counts]) => ({
       type: type.length > 12 ? type.slice(0, 12) + "…" : type,
-      Baixa: counts.low, Média: counts.medium, Alta: counts.high,
+      Baixa: counts.low,
+      Média: counts.medium,
+      Alta: counts.high,
     }));
   })();
 
@@ -270,65 +331,153 @@ export default function Dashboard() {
       const label = format(new Date(Number(yr), Number(mo) - 1, 1), "MMM/yy", { locale: ptBR });
       if (!months[m]) months[m] = { name: label, Pagos: 0, Pendentes: 0, Vencidos: 0 };
       const val = (f.amount ?? 0) + (f.fine ?? 0) - (f.discount ?? 0);
-      if (f.status === "paid")    months[m].Pagos    += val;
+      if (f.status === "paid") months[m].Pagos += val;
       if (f.status === "pending") months[m].Pendentes += val;
-      if (f.status === "overdue") months[m].Vencidos  += val;
+      if (f.status === "overdue") months[m].Vencidos += val;
     });
     return Object.values(months);
   })();
 
-  // ── CSV Report ───────────────────────────────────────────────────────────────
+  function buildReportData(): OperationalReportData | null {
+    if (!stats) return null;
 
-  function handleDownloadReport() {
-    const today = format(new Date(), "dd/MM/yyyy");
-    const rows: string[][] = [];
+    const activeMedications = medications.filter((m: any) => m.status === "active");
+    const openOccurrences = occurrences.filter((o: any) => o.status === "open");
+    const feeTotals = fees.reduce(
+      (acc: { paid: number; pending: number; overdue: number; paidCount: number; pendingCount: number; overdueCount: number }, fee: any) => {
+        const amount = Number(fee.amount ?? 0) + Number(fee.fine ?? 0) - Number(fee.discount ?? 0);
+        if (fee.status === "paid") {
+          acc.paid += amount;
+          acc.paidCount += 1;
+        } else if (fee.status === "pending") {
+          acc.pending += amount;
+          acc.pendingCount += 1;
+        } else if (fee.status === "overdue") {
+          acc.overdue += amount;
+          acc.overdueCount += 1;
+        }
+        return acc;
+      },
+      { paid: 0, pending: 0, overdue: 0, paidCount: 0, pendingCount: 0, overdueCount: 0 },
+    );
 
-    rows.push([`RELATÓRIO EASYCARE — ${user?.organizationName ?? ""}`, "", "", "", `Gerado em: ${today}`]);
-    rows.push([]);
+    return {
+      organizationName: user?.organizationName?.trim() || "Organização EasyCare",
+      generatedBy: user?.name?.trim() || "usuário",
+      generatedAt: now,
+      summary: {
+        totalResidents: stats.totalResidents,
+        capacity: stats.capacity,
+        occupancyRate: stats.occupancyRate,
+        activeStaff: activeStaff.length,
+        activeMedications: stats.activeMedications,
+        overdueMedicationDoses: stats.overdueMedicationDoses,
+        timeClockPending: timeClockPendingTotal,
+        activeShifts: activeShifts.length,
+        shiftsThisMonth: shiftsThisMonth.length,
+        openOccurrences: stats.pendingOccurrences ?? openOccurrences.length,
+        feesPaidCount: feeTotals.paidCount,
+        feesPaidAmount: feeTotals.paid,
+        feesPendingCount: feeTotals.pendingCount,
+        feesPendingAmount: feeTotals.pending,
+        feesOverdueCount: feeTotals.overdueCount,
+        feesOverdueAmount: feeTotals.overdue,
+      },
+      residents: [...residents]
+        .sort((a: any, b: any) => String(a.name).localeCompare(String(b.name), "pt-BR"))
+        .map((r: any) => ({
+          name: r.name,
+          roomNumber: r.roomNumber,
+          admissionDate: r.admissionDate,
+          allergies: r.allergies,
+          contactName: r.contactName,
+        })),
+      fees: [...fees]
+        .sort((a: any, b: any) => String(b.referenceMonth ?? "").localeCompare(String(a.referenceMonth ?? "")))
+        .map((f: any) => ({
+          residentName: f.residentName,
+          referenceMonth: f.referenceMonth,
+          amount: Number(f.amount ?? 0) + Number(f.fine ?? 0) - Number(f.discount ?? 0),
+          status: f.status,
+          paidAt: f.paidAt,
+        })),
+      medications: [...activeMedications]
+        .sort((a: any, b: any) => String(a.residentName).localeCompare(String(b.residentName), "pt-BR"))
+        .map((m: any) => ({
+          residentName: m.residentName,
+          name: m.name,
+          dosage: m.dosage,
+          frequency: m.frequency,
+        })),
+      occurrences: [...openOccurrences]
+        .sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+        .map((o: any) => ({
+          residentName: o.residentName,
+          type: o.type,
+          description: o.description,
+          severity: o.severity,
+          createdAt: o.createdAt,
+        })),
+      shifts: activeShifts.map((s: any) => ({
+        staffName: s.staffName,
+        residentName: s.residentName,
+        startTime: s.startTime,
+        endTime: s.endTime,
+        type: s.shiftType ?? s.type,
+      })),
+      staff: [...activeStaff]
+        .sort((a: any, b: any) => String(a.name).localeCompare(String(b.name), "pt-BR"))
+        .map((member: any) => ({
+          name: member.name,
+          roleLabel: ROLE_LABELS[member.role] ?? member.roleLabel ?? member.role ?? "—",
+        })),
+    };
+  }
 
-    rows.push(["=== RESIDENTES ATIVOS ===", "", "", "", ""]);
-    rows.push(["Nome", "Quarto", "Data Admissão", "Alergias", "Contato"]);
-    residents.forEach((r: any) => {
-      rows.push([r.name, r.roomNumber ?? "—", r.admissionDate ? format(new Date(r.admissionDate + "T00:00:00"), "dd/MM/yyyy") : "—", r.allergies ?? "—", r.contactName ?? "—"]);
+  async function handlePrintReport() {
+    const data = buildReportData();
+    if (!data) return;
+    const printed = await printOperationalReport(data);
+    if (!printed) {
+      toast({ variant: "destructive", title: "Não foi possível abrir o relatório." });
+      return;
+    }
+    toast({
+      title: "Relatório pronto",
+      description: "Na impressão, use “Salvar como PDF” para arquivar.",
     });
-    rows.push([]);
+  }
 
-    rows.push(["=== MENSALIDADES ===", "", "", "", ""]);
-    rows.push(["Paciente", "Mês Referência", "Valor (R$)", "Status", "Pago em"]);
-    fees.forEach((f: any) => {
-      const statusLabel = f.status === "paid" ? "Pago" : f.status === "pending" ? "Pendente" : "Vencido";
-      rows.push([f.residentName ?? "—", f.referenceMonth ?? "—", String(f.amount ?? 0), statusLabel, f.paidAt ? format(new Date(f.paidAt), "dd/MM/yyyy") : "—"]);
-    });
-    rows.push([]);
-
-    rows.push(["=== MEDICAÇÕES ATIVAS ===", "", "", "", ""]);
-    rows.push(["Paciente", "Medicamento", "Dosagem", "Frequência", "Status"]);
-    medications.filter((m: any) => m.status === "active").forEach((m: any) => {
-      rows.push([m.residentName ?? "—", m.name, m.dosage, m.frequency, "Ativo"]);
-    });
-    rows.push([]);
-
-    rows.push(["=== OCORRÊNCIAS ABERTAS ===", "", "", "", ""]);
-    rows.push(["Paciente", "Tipo", "Descrição", "Severidade", "Data"]);
-    occurrences.filter((o: any) => o.status === "open").forEach((o: any) => {
-      const sev = o.severity === "low" ? "Baixa" : o.severity === "medium" ? "Média" : "Alta";
-      rows.push([o.residentName ?? "—", o.type, o.description, sev, format(new Date(o.createdAt), "dd/MM/yyyy")]);
-    });
-
-    downloadCSV(rows, `relatório-easycare-${format(new Date(), "yyyy-MM-dd")}.csv`);
-    toast({ title: "Relatório baixado!", description: "O arquivo CSV foi salvo no seu computador." });
+  async function handleDownloadExcelReport() {
+    const data = buildReportData();
+    if (!data) return;
+    try {
+      const filename = await downloadOperationalReportXlsx(data);
+      toast({
+        title: "Excel baixado",
+        description: filename,
+      });
+    } catch {
+      toast({
+        variant: "destructive",
+        title: "Não foi possível gerar o Excel",
+        description: "Tente novamente em alguns segundos.",
+      });
+    }
   }
 
   if (isLoading) {
     return (
       <div className="space-y-6 animate-pulse">
-        <div className="h-10 w-full max-w-72 bg-muted rounded-xl" />
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-          {[1, 2, 3, 4, 5].map((i) => <div key={i} className="h-36 bg-muted rounded-2xl" />)}
+        <div className="h-32 rounded-3xl bg-muted" />
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+          {[1, 2, 3, 4, 5].map((i) => (
+            <div key={i} className="h-28 rounded-2xl bg-muted" />
+          ))}
         </div>
         <div className="grid gap-4 lg:grid-cols-3">
-          <div className="h-56 bg-muted rounded-2xl lg:col-span-2" />
-          <div className="h-56 bg-muted rounded-2xl" />
+          <div className="h-72 rounded-2xl bg-muted lg:col-span-2" />
+          <div className="h-72 rounded-2xl bg-muted" />
         </div>
       </div>
     );
@@ -337,403 +486,465 @@ export default function Dashboard() {
   if (!stats) return null;
 
   return (
-    <div className="space-y-8">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 mb-1">
-            <p className="text-sm font-medium text-muted-foreground">
-              {format(new Date(), "EEEE, d 'de' MMMM 'de' yyyy", { locale: ptBR })}
+    <div className="space-y-6 pb-8">
+      <div className="relative overflow-hidden rounded-3xl border border-border/50 bg-gradient-to-br from-card via-card to-muted/30 px-5 py-5 sm:px-6 sm:py-6">
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,hsl(var(--primary)/0.08),transparent_55%)]" />
+        <div className="relative flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+          <div className="space-y-1.5">
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-border/60 bg-background/70 px-2.5 py-1 text-[11px] font-medium text-muted-foreground backdrop-blur">
+              <LayoutDashboard className="h-3 w-3" />
+              {format(now, "EEEE, d 'de' MMMM", { locale: ptBR })}
+            </div>
+            <h1
+              className="text-3xl font-semibold tracking-tight text-foreground"
+              style={{ fontFamily: "var(--font-display)" }}
+            >
+              {greeting}, {firstName}
+            </h1>
+            <p className="max-w-xl text-sm text-muted-foreground">
+              {user?.organizationName
+                ? `Visão geral de ${user.organizationName}`
+                : "Visão geral da operação de hoje"}
             </p>
           </div>
-          <h1 className="text-3xl font-bold text-foreground" style={{ fontFamily: "var(--font-display)" }}>
-            {greeting},{" "}
-            <span className="gradient-text">{user?.name?.split(" ")[0] ?? "usuário"}</span>
-          </h1>
-          {user?.organizationName && (
-            <p className="text-muted-foreground mt-0.5 text-sm">{user.organizationName}</p>
-          )}
-        </div>
-        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:gap-3">
-          <Button
-            variant="outline" size="sm"
-            className="w-full justify-center gap-2 shadow-sm hover:shadow-md transition-all sm:w-auto"
-            onClick={handleDownloadReport}
-            data-testid="button-download-report"
-          >
-            <Download className="h-4 w-4" />
-            Baixar Relatório
-          </Button>
-          <button
-            onClick={() => navigate("/escalas")}
-            className="flex w-full items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-border bg-card shadow-sm hover:shadow-md hover:border-primary/30 transition-all cursor-pointer group sm:w-auto"
-            data-testid="button-active-shifts-header"
-          >
-            <div className={`h-2 w-2 rounded-full shrink-0 ${activeShifts.length > 0 ? "bg-green-500 animate-pulse" : "bg-muted-foreground/40"}`} />
-           <p className="text-sm font-medium text-foreground">
-              {activeShifts.length > 0
-                ? `${activeShifts.length} ${activeShifts.length > 1 ? "plantões" : "plantão"} em andamento`
-                : "Nenhum plantão ativo agora"}
-            </p>
-            <ChevronRight className="h-3.5 w-3.5 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity -ml-1" />
-          </button>
-        </div>
-      </div>
 
-      {/* KPI Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-        <KpiCard title="Pacientes Ativos" value={stats.totalResidents} desc="Cadastrados no sistema" icon={Users} color={BRAND.blue} gradient={BRAND.cyan} to="/residents" />
-        <KpiCard title="Taxa de Ocupação" value={`${stats.occupancyRate}%`} desc={`${stats.totalResidents} de ${stats.capacity} vagas ocupadas`} icon={BedDouble} color={BRAND.cyan} gradient={BRAND.blue} to="/residents" />
-        <KpiCard title="Medicações Ativas" value={stats.activeMedications} desc="Prescrições vigentes" icon={Pill} color={BRAND.green} gradient={BRAND.cyan} to="/residents" />
-        <KpiCard title="Doses em Atraso" value={stats.overdueMedicationDoses} desc="Pendentes até agora" icon={AlertCircle} color={BRAND.red} gradient={BRAND.yellow} to="/prontuario" />
-        <KpiCard title="Pendências de Ponto" value={timeClockPendingTotal} desc="Ações para revisar" icon={Clock3} color={timeClockPendingTotal > 0 ? BRAND.red : BRAND.green} gradient={BRAND.yellow} to="/ponto-eletronico" />
-        <KpiCard title="Plantões Agora" value={activeShifts.length} desc="Em andamento agora" icon={Activity} color={BRAND.purple} gradient={BRAND.blue} to="/escalas" />
-      </div>
-
-      {timeClockPendingTotal > 0 && (
-        <button
-          type="button"
-          onClick={() => navigate("/ponto-eletronico")}
-          className="flex w-full flex-col gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-left text-amber-800 shadow-sm transition hover:border-amber-300 hover:shadow-md sm:flex-row sm:items-center sm:justify-between"
-          data-testid="alert-time-clock-pending"
-        >
-          <div className="flex min-w-0 items-start gap-2">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-            <div className="min-w-0">
-              <p className="text-sm font-semibold">Pendências de ponto aguardando ação</p>
-              <p className="mt-0.5 text-xs">
-                {(stats.timeClockPendingApprovals ?? 0)} batida(s) sem escala, {(stats.timeClockPendingAdjustments ?? 0)} ajuste(s), {(stats.timeClockIncompleteToday ?? 0)} jornada(s) incompleta(s) hoje e {(stats.timeClockOutOfRangeToday ?? 0)} tentativa(s) fora do raio hoje.
-              </p>
-            </div>
-          </div>
-          <span className="text-xs font-semibold">Abrir ponto</span>
-        </button>
-      )}
-
-      <Card className="overflow-hidden shadow-sm">
-        <CardHeader className="pb-3">
-          <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <CardTitle className="text-base flex items-center gap-2">
-                <TrendingUp className="h-4 w-4 text-primary" />
-                Saúde da operação
-              </CardTitle>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Indicadores rápidos para saber se a operação está pronta para rodar hoje.
-              </p>
-            </div>
-            <Badge variant={setupGaps.length > 0 ? "secondary" : "default"} className="w-fit">
-              {setupGaps.length > 0 ? `${setupGaps.length} ponto(s) para revisar` : "Operação em dia"}
-            </Badge>
-          </div>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-            {operationHealthItems.map((item) => (
-              <button
-                key={item.title}
-                type="button"
-                onClick={() => navigate(item.to)}
-                className="rounded-xl border border-border bg-card p-4 text-left shadow-sm transition hover:border-primary/30 hover:shadow-md"
-                data-testid={`operation-health-${item.title.toLowerCase().replace(/\s+/g, "-")}`}
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+            <div className="flex w-full sm:w-auto">
+              <Button
+                size="sm"
+                className="h-9 flex-1 justify-center gap-2 rounded-l-xl rounded-r-none sm:flex-none"
+                onClick={() => void handlePrintReport()}
+                data-testid="button-download-report"
               >
-                <div className="flex items-start justify-between gap-3">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{item.title}</p>
-                  <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: item.color }} />
-                </div>
-                <p className="mt-3 text-2xl font-bold text-foreground">{item.value}</p>
-                <p className="mt-1 min-h-[38px] text-xs leading-5 text-muted-foreground">{item.helper}</p>
-              </button>
-            ))}
+                <FileText className="h-4 w-4" />
+                Relatório
+              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    size="sm"
+                    variant="default"
+                    className="h-9 rounded-l-none rounded-r-xl border-l border-primary-foreground/20 px-2"
+                    aria-label="Mais opções de relatório"
+                  >
+                    <ChevronDown className="h-4 w-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-56">
+                  <DropdownMenuItem onClick={() => void handlePrintReport()}>
+                    <FileText className="mr-2 h-4 w-4" />
+                    Abrir PDF / impressão
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => void handleDownloadExcelReport()}>
+                    <Download className="mr-2 h-4 w-4" />
+                    Baixar Excel (.xlsx)
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate("/escalas")}
+              className="inline-flex h-9 items-center justify-center gap-2 rounded-xl border border-border/70 bg-background/70 px-3 text-sm font-medium text-foreground backdrop-blur transition hover:border-primary/30 hover:bg-background"
+              data-testid="button-active-shifts-header"
+            >
+              <span
+                className={cn(
+                  "h-2 w-2 shrink-0 rounded-full",
+                  activeShifts.length > 0 ? "bg-emerald-500 animate-pulse" : "bg-muted-foreground/40",
+                )}
+              />
+              {activeShifts.length > 0
+                ? `${activeShifts.length} ${activeShifts.length === 1 ? "plantão" : "plantões"} agora`
+                : "Sem plantão ativo"}
+              <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" />
+            </button>
           </div>
-          {setupGaps.length > 0 && (
-            <div className="flex flex-col gap-3 rounded-xl border border-blue-100 bg-blue-50/60 p-4 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <p className="text-sm font-semibold text-blue-950">Próximos ajustes recomendados</p>
-                <p className="mt-1 text-xs leading-5 text-blue-800/75">
-                  Resolva os vazios antes de escalar o uso para equipe, família e financeiro.
-                </p>
+        </div>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        <KpiCard
+          title="Pacientes"
+          value={stats.totalResidents}
+          desc={`${stats.occupancyRate}% · ${stats.totalResidents}/${stats.capacity} vagas`}
+          icon={Users}
+          color={BRAND.blue}
+          to="/residents"
+        />
+        <KpiCard
+          title="Medicações"
+          value={stats.activeMedications}
+          desc="Prescrições ativas"
+          icon={Pill}
+          color={BRAND.green}
+          to="/prontuario"
+        />
+        <KpiCard
+          title="Doses atrasadas"
+          value={stats.overdueMedicationDoses}
+          desc="Pendentes até agora"
+          icon={AlertCircle}
+          color={stats.overdueMedicationDoses > 0 ? BRAND.red : BRAND.slate}
+          to="/prontuario"
+          alert={stats.overdueMedicationDoses > 0}
+        />
+        <KpiCard
+          title="Ponto"
+          value={timeClockPendingTotal}
+          desc={timeClockPendingTotal > 0 ? "Pendências para revisar" : "Sem pendências"}
+          icon={Clock3}
+          color={timeClockPendingTotal > 0 ? BRAND.red : BRAND.cyan}
+          to="/ponto-eletronico"
+          alert={timeClockPendingTotal > 0}
+        />
+        <KpiCard
+          title="Plantões"
+          value={activeShifts.length}
+          desc={`${shiftsThisMonth.length} no mês`}
+          icon={Activity}
+          color={BRAND.cyan}
+          to="/escalas"
+        />
+      </div>
+
+      {(timeClockPendingTotal > 0 || setupGaps.length > 0) && (
+        <div className="space-y-3">
+          {timeClockPendingTotal > 0 && (
+            <button
+              type="button"
+              onClick={() => navigate("/ponto-eletronico")}
+              className="flex w-full flex-col gap-2 rounded-2xl border border-amber-200/80 bg-amber-50/80 px-4 py-3 text-left text-amber-900 transition hover:border-amber-300 sm:flex-row sm:items-center sm:justify-between"
+              data-testid="alert-time-clock-pending"
+            >
+              <div className="flex min-w-0 items-start gap-2.5">
+                <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-100">
+                  <Clock3 className="h-3.5 w-3.5" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold">Pendências de ponto</p>
+                  <p className="mt-0.5 text-xs text-amber-800/80">
+                    {(stats.timeClockPendingApprovals ?? 0)} batida(s) ·{" "}
+                    {(stats.timeClockPendingAdjustments ?? 0)} ajuste(s) ·{" "}
+                    {(stats.timeClockIncompleteToday ?? 0)} jornada(s) incompleta(s) ·{" "}
+                    {(stats.timeClockOutOfRangeToday ?? 0)} fora do raio
+                  </p>
+                </div>
               </div>
-              <div className="flex flex-wrap gap-2">
+              <span className="inline-flex items-center gap-1 text-xs font-semibold">
+                Abrir ponto
+                <ArrowRight className="h-3.5 w-3.5" />
+              </span>
+            </button>
+          )}
+
+          {setupGaps.length > 0 && (
+            <div className="flex flex-col gap-3 rounded-2xl border border-border/60 bg-card px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-foreground">Para começar bem</p>
+                <p className="text-xs text-muted-foreground">Complete estes passos para a operação rodar redonda.</p>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
                 {setupGaps.map((gap) => (
                   <button
                     key={gap.label}
                     type="button"
                     onClick={() => navigate(gap.to)}
-                    className="inline-flex h-8 items-center rounded-md border border-blue-200 bg-white px-3 text-xs font-semibold text-blue-700 hover:bg-blue-50"
+                    className="inline-flex h-8 items-center rounded-lg border border-border/70 bg-muted/30 px-2.5 text-xs font-medium text-foreground transition hover:border-primary/30 hover:bg-primary/5"
                   >
                     {gap.label}
+                    <ChevronRight className="ml-1 h-3 w-3 opacity-50" />
                   </button>
                 ))}
               </div>
             </div>
           )}
-        </CardContent>
-      </Card>
+        </div>
+      )}
 
-      {/* Charts Row */}
       <div className="grid gap-4 lg:grid-cols-3">
-        {/* Bar chart — financial by month */}
-        <Card className="lg:col-span-2 shadow-sm">
-          <CardHeader className="pb-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <CardTitle className="text-base flex items-center gap-2">
-                <BarChart2 className="h-4 w-4 text-primary" />
-                Resumo Financeiro por Competência
-              </CardTitle>
-              <button onClick={() => navigate("/financeiro")} className="flex items-center gap-1 text-xs text-primary hover:text-primary/80 font-medium transition-colors" data-testid="button-view-financeiro">
-                Ver detalhes <ArrowRight className="h-3 w-3" />
-              </button>
+        <Panel
+          className="lg:col-span-2"
+          title="Financeiro por competência"
+          icon={BarChart2}
+          actionLabel="Ver financeiro"
+          onAction={() => navigate("/financeiro")}
+        >
+          {feeAmountData.length === 0 ? (
+            <EmptyState
+              title="Sem dados financeiros ainda"
+              text="Cadastre contratos e mensalidades para ver recebimentos e pendências."
+              actionLabel="Abrir financeiro"
+              to="/financeiro"
+              icon={BarChart2}
+            />
+          ) : (
+            <ResponsiveContainer width="100%" height={240}>
+              <BarChart data={feeAmountData} margin={{ top: 4, right: 4, left: -10, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
+                <XAxis
+                  dataKey="name"
+                  tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <YAxis
+                  tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }}
+                  axisLine={false}
+                  tickLine={false}
+                  tickFormatter={(v) => `R$${(v / 1000).toFixed(0)}k`}
+                />
+                <Tooltip content={<CustomTooltip />} />
+                <Legend wrapperStyle={{ fontSize: 11, paddingTop: 8 }} />
+                <Bar dataKey="Pagos" fill={BRAND.green} radius={[4, 4, 0, 0]} maxBarSize={36} />
+                <Bar dataKey="Pendentes" fill={BRAND.yellow} radius={[4, 4, 0, 0]} maxBarSize={36} />
+                <Bar dataKey="Vencidos" fill={BRAND.red} radius={[4, 4, 0, 0]} maxBarSize={36} />
+              </BarChart>
+            </ResponsiveContainer>
+          )}
+        </Panel>
+
+        <Panel title="Mensalidades" icon={PieChartIcon} actionLabel="Detalhes" onAction={() => navigate("/financeiro")}>
+          {feePieData.length === 0 ? (
+            <EmptyState
+              title="Sem mensalidades"
+              text="Quando houver cobranças, o status aparece aqui."
+              actionLabel="Cadastrar"
+              to="/financeiro"
+              icon={PieChartIcon}
+            />
+          ) : (
+            <ResponsiveContainer width="100%" height={240}>
+              <PieChart>
+                <Pie
+                  data={feePieData}
+                  cx="50%"
+                  cy="48%"
+                  innerRadius={52}
+                  outerRadius={82}
+                  paddingAngle={3}
+                  dataKey="value"
+                  labelLine={false}
+                  label={<CustomPieLabel />}
+                >
+                  {feePieData.map((entry, i) => (
+                    <Cell key={i} fill={entry.color} stroke="transparent" />
+                  ))}
+                </Pie>
+                <Tooltip content={<CustomTooltip />} />
+                <Legend
+                  iconType="circle"
+                  iconSize={8}
+                  wrapperStyle={{ fontSize: 11, paddingTop: 4 }}
+                  formatter={(value, entry: any) => (
+                    <span style={{ color: "hsl(var(--foreground))" }}>
+                      {value}{" "}
+                      <span style={{ color: entry.color, fontWeight: 700 }}>({entry.payload.value})</span>
+                    </span>
+                  )}
+                />
+              </PieChart>
+            </ResponsiveContainer>
+          )}
+        </Panel>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Panel
+          className="lg:col-span-2"
+          title="Pacientes recentes"
+          icon={Users}
+          actionLabel="Ver todos"
+          onAction={() => navigate("/residents")}
+        >
+          {residents.length === 0 ? (
+            <EmptyState
+              title="Nenhum paciente ativo"
+              text="Cadastre o primeiro paciente para liberar prontuário, medicações e contrato."
+              actionLabel="Cadastrar paciente"
+              to="/residents"
+              icon={Users}
+            />
+          ) : (
+            <div className="-mx-1 divide-y divide-border/50">
+              {residents.slice(0, 6).map((r: any) => (
+                <button
+                  key={r.id}
+                  type="button"
+                  onClick={() => navigate("/residents")}
+                  className="flex w-full items-center gap-3 px-1 py-2.5 text-left transition-colors hover:bg-muted/30"
+                  data-testid={`row-resident-${r.id}`}
+                >
+                  <div
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xs font-bold text-white"
+                    style={{ background: "linear-gradient(135deg, #1F6FEB, #22D3EE)" }}
+                  >
+                    {r.name.charAt(0)}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium text-foreground">{r.name}</p>
+                    <p className="text-[11px] text-muted-foreground">
+                      {r.roomNumber ? `Quarto ${r.roomNumber}` : "Sem quarto"}
+                    </p>
+                  </div>
+                  <Badge
+                    variant={r.status === "active" ? "secondary" : "outline"}
+                    className="h-5 shrink-0 rounded-md px-1.5 text-[10px]"
+                  >
+                    {r.status === "active" ? "Ativo" : r.status}
+                  </Badge>
+                  <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/40" />
+                </button>
+              ))}
             </div>
-          </CardHeader>
-          <CardContent>
-            {feeAmountData.length === 0 ? (
-              <EmptyState
-                title="Sem dados financeiros ainda"
-                text="Cadastre contratos e mensalidades para visualizar recebimentos, pendências e vencidos por competência."
-                actionLabel="Abrir financeiro"
-                to="/financeiro"
-                icon={BarChart2}
-              />
+          )}
+        </Panel>
+
+        <div className="space-y-4">
+          <Panel title="Plantões agora" icon={Calendar} actionLabel="Escalas" onAction={() => navigate("/escalas")}>
+            {activeShifts.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-border bg-muted/20 px-3 py-6 text-center">
+                <p className="text-sm font-semibold text-foreground">Nenhum plantão ativo</p>
+                <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                  Confira se as escalas do mês já foram criadas.
+                </p>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="mt-3 h-8 gap-1.5 rounded-lg"
+                  onClick={() => navigate("/escalas")}
+                >
+                  Gerenciar
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Button>
+              </div>
             ) : (
-              <ResponsiveContainer width="100%" height={220}>
-                <BarChart data={feeAmountData} margin={{ top: 4, right: 4, left: -10, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
-                  <XAxis dataKey="name" tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} axisLine={false} tickLine={false} />
-                  <YAxis tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }} axisLine={false} tickLine={false} tickFormatter={(v) => `R$${(v/1000).toFixed(0)}k`} />
+              <div className="max-h-[280px] space-y-2 overflow-y-auto">
+                {activeShifts.map((s: any) => {
+                  const start = new Date(s.startTime);
+                  const end = new Date(s.endTime);
+                  const sameDay = format(start, "ddMM") === format(end, "ddMM");
+                  return (
+                    <div
+                      key={s.id}
+                      className="flex items-start gap-2.5 rounded-xl border border-border/60 bg-muted/20 px-3 py-2.5"
+                    >
+                      <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-emerald-500 animate-pulse" />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium text-foreground">{s.staffName}</p>
+                        {s.residentName && (
+                          <p className="truncate text-[11px] text-muted-foreground">Cuidando: {s.residentName}</p>
+                        )}
+                        <p className="mt-0.5 text-[11px] text-muted-foreground">
+                          {sameDay
+                            ? `${format(start, "dd/MM")} · ${format(start, "HH:mm")} — ${format(end, "HH:mm")}`
+                            : `${format(start, "dd/MM HH:mm")} — ${format(end, "dd/MM HH:mm")}`}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </Panel>
+
+          <Panel
+            title="Ocorrências"
+            icon={AlertCircle}
+            actionLabel="Ver"
+            onAction={() => navigate("/residents")}
+          >
+            {occurrenceBarData.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-border bg-muted/20 px-3 py-6 text-center">
+                <p className="text-sm font-semibold text-foreground">Nenhuma ocorrência</p>
+                <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                  Quando a equipe registrar, aparecem por tipo e gravidade.
+                </p>
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height={150}>
+                <BarChart data={occurrenceBarData} margin={{ top: 4, right: 0, left: -20, bottom: 0 }}>
+                  <XAxis
+                    dataKey="type"
+                    tick={{ fontSize: 9, fill: "hsl(var(--muted-foreground))" }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    tick={{ fontSize: 9, fill: "hsl(var(--muted-foreground))" }}
+                    axisLine={false}
+                    tickLine={false}
+                    allowDecimals={false}
+                  />
                   <Tooltip content={<CustomTooltip />} />
-                  <Legend wrapperStyle={{ fontSize: 11, paddingTop: 8 }} />
-                  <Bar dataKey="Pagos"     fill={BRAND.green}  radius={[4, 4, 0, 0]} maxBarSize={40} />
-                  <Bar dataKey="Pendentes" fill={BRAND.yellow} radius={[4, 4, 0, 0]} maxBarSize={40} />
-                  <Bar dataKey="Vencidos"  fill={BRAND.red}    radius={[4, 4, 0, 0]} maxBarSize={40} />
+                  <Bar dataKey="Baixa" stackId="a" fill={BRAND.green} maxBarSize={28} />
+                  <Bar dataKey="Média" stackId="a" fill={BRAND.yellow} maxBarSize={28} />
+                  <Bar dataKey="Alta" stackId="a" fill={BRAND.red} radius={[4, 4, 0, 0]} maxBarSize={28} />
                 </BarChart>
               </ResponsiveContainer>
             )}
-          </CardContent>
-        </Card>
-
-        {/* Pie chart — fee status */}
-        <Card className="shadow-sm">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base flex items-center gap-2">
-              <PieChartIcon className="h-4 w-4 text-primary" />
-              Status das Mensalidades
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {feePieData.length === 0 ? (
-              <EmptyState
-                title="Sem mensalidades registradas"
-                text="Quando houver mensalidades cadastradas, este gráfico mostra pagas, pendentes e vencidas."
-                actionLabel="Cadastrar cobrança"
-                to="/financeiro"
-                icon={PieChartIcon}
-              />
-            ) : (
-              <ResponsiveContainer width="100%" height={220}>
-                <PieChart>
-                  <Pie
-                    data={feePieData} cx="50%" cy="50%"
-                    innerRadius={55} outerRadius={88}
-                    paddingAngle={3} dataKey="value"
-                    labelLine={false} label={<CustomPieLabel />}
-                  >
-                    {feePieData.map((entry, i) => (
-                      <Cell key={i} fill={entry.color} stroke="transparent" />
-                    ))}
-                  </Pie>
-                  <Tooltip content={<CustomTooltip />} />
-                  <Legend
-                    iconType="circle" iconSize={8}
-                    wrapperStyle={{ fontSize: 11, paddingTop: 4 }}
-                    formatter={(value, entry: any) => (
-                      <span style={{ color: "hsl(var(--foreground))" }}>
-                        {value} <span style={{ color: entry.color, fontWeight: 700 }}>({entry.payload.value})</span>
-                      </span>
-                    )}
-                  />
-                </PieChart>
-              </ResponsiveContainer>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Occurrences + Residents */}
-      <div className="grid gap-4 lg:grid-cols-3">
-        {/* Recent residents */}
-        <Card className="lg:col-span-2 shadow-sm">
-          <CardHeader className="pb-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <CardTitle className="text-base">Pacientes</CardTitle>
-              <button onClick={() => navigate("/residents")} className="flex items-center gap-1 text-xs text-primary hover:text-primary/80 font-medium transition-colors" data-testid="button-view-all-residents">
-                Ver todos <ArrowRight className="h-3 w-3" />
-              </button>
-            </div>
-          </CardHeader>
-          <CardContent>
-            {residents.length === 0 ? (
-              <EmptyState
-                title="Nenhum paciente ativo"
-                text="Cadastre o primeiro paciente para liberar prontuário, medicações, familiares e contrato financeiro."
-                actionLabel="Cadastrar paciente"
-                to="/residents"
-                icon={Users}
-              />
-            ) : (
-              <div className="divide-y divide-border/60">
-                {residents.slice(0, 5).map((r: any) => (
-                  <button key={r.id} onClick={() => navigate("/residents")}
-                    className="flex items-center gap-3 py-3 first:pt-0 last:pb-0 w-full text-left group hover:bg-muted/30 -mx-1 px-1 rounded-lg transition-colors"
-                    data-testid={`row-resident-${r.id}`}
-                  >
-                    <div className="h-9 w-9 rounded-full flex items-center justify-center text-sm font-bold shrink-0 text-white"
-                      style={{ background: "linear-gradient(135deg, #1F6FEB, #22D3EE)" }}>
-                      {r.name.charAt(0)}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-semibold text-foreground truncate">{r.name}</p>
-                      <p className="text-xs text-muted-foreground">Quarto {r.roomNumber}</p>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <Badge variant={r.status === "active" ? "default" : "secondary"} className="text-xs">
-                        {r.status === "active" ? "Ativo" : r.status}
-                      </Badge>
-                      <ChevronRight className="h-3.5 w-3.5 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
-                    </div>
-                  </button>
-                ))}
-                {residents.length > 5 && (
-                  <button onClick={() => navigate("/residents")} className="text-xs text-primary hover:text-primary/80 font-medium text-center pt-3 w-full transition-colors">
-                    +{residents.length - 5} paciente{residents.length - 5 > 1 ? "s" : ""} — Ver todos
-                  </button>
-                )}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Right column */}
-        <div className="space-y-4">
-          {/* Occurrences bar */}
-          <Card className="shadow-sm">
-            <CardHeader className="pb-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <CardTitle className="text-sm flex items-center gap-2">
-                  <AlertCircle className="h-4 w-4" style={{ color: BRAND.yellow }} />
-                  Ocorrências por Tipo
-                </CardTitle>
-                <button onClick={() => navigate("/residents")} className="text-xs text-primary hover:text-primary/80 font-medium" data-testid="button-view-occurrences">
-                  Ver <ArrowRight className="h-3 w-3 inline" />
-                </button>
-              </div>
-            </CardHeader>
-            <CardContent className="pb-3">
-              {occurrenceBarData.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-border bg-muted/20 px-3 py-6 text-center">
-                  <p className="text-sm font-semibold text-foreground">Nenhuma ocorrência aberta</p>
-                  <p className="mt-1 text-xs leading-5 text-muted-foreground">Quando a equipe registrar ocorrências, elas aparecem aqui por tipo e gravidade.</p>
-                </div>
-              ) : (
-                <ResponsiveContainer width="100%" height={140}>
-                  <BarChart data={occurrenceBarData} margin={{ top: 4, right: 0, left: -20, bottom: 0 }}>
-                    <XAxis dataKey="type" tick={{ fontSize: 9, fill: "hsl(var(--muted-foreground))" }} axisLine={false} tickLine={false} />
-                    <YAxis tick={{ fontSize: 9, fill: "hsl(var(--muted-foreground))" }} axisLine={false} tickLine={false} allowDecimals={false} />
-                    <Tooltip content={<CustomTooltip />} />
-                    <Bar dataKey="Baixa"  stackId="a" fill={BRAND.green}  radius={[0, 0, 0, 0]} maxBarSize={28} />
-                    <Bar dataKey="Média"  stackId="a" fill={BRAND.yellow} radius={[0, 0, 0, 0]} maxBarSize={28} />
-                    <Bar dataKey="Alta"   stackId="a" fill={BRAND.red}    radius={[4, 4, 0, 0]} maxBarSize={28} />
-                  </BarChart>
-                </ResponsiveContainer>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* Metrics summary */}
-          <Card className="shadow-sm cursor-pointer hover:shadow-md transition-all group"
-            style={{ background: "linear-gradient(135deg, #0A0F2C 0%, #0D1A40 100%)" }}
-            data-testid="card-metrics-summary"
-          >
-            <CardContent className="pt-5 pb-5">
-              <div className="flex items-center gap-2 mb-4">
-                <TrendingUp className="h-4 w-4" style={{ color: BRAND.cyan }} />
-                <p className="text-sm font-semibold text-white">Visão Geral</p>
-              </div>
-              <div className="space-y-3">
-                {[
-                  { label: "Pacientes", val: `${stats.totalResidents} / ${stats.capacity}`, color: BRAND.blue, to: "/residents" },
-                  { label: "Medicações", val: stats.activeMedications, color: BRAND.green, to: "/residents" },
-                  { label: "Doses atrasadas", val: stats.overdueMedicationDoses, color: BRAND.red, to: "/prontuario" },
-                  { label: "Plantões ativos", val: activeShifts.length, color: BRAND.cyan, to: "/escalas" },
-                  { label: "Pendências de ponto", val: timeClockPendingTotal, color: timeClockPendingTotal > 0 ? BRAND.red : BRAND.green, to: "/ponto-eletronico" },
-                  { label: "Ocorrências abertas", val: stats.pendingOccurrences, color: BRAND.yellow, to: "/residents" },
-                  { label: "Mensalidades vencidas", val: stats.overdueFeesCount, color: BRAND.red, to: "/financeiro" },
-                ].map((item) => (
-                  <button key={item.label} onClick={() => navigate(item.to)}
-                    className="flex items-center justify-between w-full hover:opacity-80 transition-opacity group/item"
-                    data-testid={`metric-row-${item.label.toLowerCase().replace(/\s+/g, "-")}`}
-                  >
-                    <p className="text-xs" style={{ color: "rgba(255,255,255,0.5)" }}>{item.label}</p>
-                    <div className="flex items-center gap-1">
-                      <p className="text-sm font-bold" style={{ color: item.color }}>{item.val}</p>
-                      <ChevronRight className="h-3 w-3 opacity-0 group-hover/item:opacity-60 transition-opacity" style={{ color: item.color }} />
-                    </div>
-                  </button>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
+          </Panel>
         </div>
       </div>
 
-      {/* Shifts row */}
-      <Card className="shadow-sm">
-        <CardHeader className="pb-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <CardTitle className="text-base flex items-center gap-2">
-              <Calendar className="h-4 w-4 text-primary" />
-              Plantões em Andamento
-            </CardTitle>
-            <button onClick={() => navigate("/escalas")} className="flex items-center gap-1 text-xs text-primary hover:text-primary/80 font-medium transition-colors" data-testid="button-view-escalas">
-              Gerenciar escalas <ArrowRight className="h-3 w-3" />
-            </button>
-          </div>
-        </CardHeader>
-        <CardContent>
-          {activeShifts.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-border bg-muted/20 px-4 py-8 text-center">
-              <p className="text-sm font-semibold text-foreground">Nenhum plantão ativo agora</p>
-              <p className="mt-1 text-xs leading-5 text-muted-foreground">Se a operação já está rodando, confira se as escalas do mês foram criadas.</p>
-              <Button variant="outline" size="sm" className="mt-4 gap-2" onClick={() => navigate("/escalas")}>
-                Gerenciar escalas
-                <ArrowRight className="h-3.5 w-3.5" />
-              </Button>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {[
+          {
+            label: "Ocupação",
+            value: `${stats.occupancyRate}%`,
+            hint: `${stats.totalResidents} de ${stats.capacity}`,
+            icon: BedDouble,
+            color: BRAND.blue,
+            to: "/residents",
+          },
+          {
+            label: "Equipe ativa",
+            value: activeStaff.length,
+            hint: "Colaboradores operacionais",
+            icon: Users,
+            color: BRAND.cyan,
+            to: "/staff",
+          },
+          {
+            label: "Ocorrências abertas",
+            value: stats.pendingOccurrences,
+            hint: "Aguardando resolução",
+            icon: AlertCircle,
+            color: stats.pendingOccurrences > 0 ? BRAND.yellow : BRAND.slate,
+            to: "/residents",
+          },
+          {
+            label: "Mensalidades vencidas",
+            value: stats.overdueFeesCount ?? 0,
+            hint: "Cobranças em atraso",
+            icon: TrendingUp,
+            color: (stats.overdueFeesCount ?? 0) > 0 ? BRAND.red : BRAND.slate,
+            to: "/financeiro",
+          },
+        ].map((item) => (
+          <button
+            key={item.label}
+            type="button"
+            onClick={() => navigate(item.to)}
+            className="flex items-center gap-3 rounded-2xl border border-border/60 bg-card px-4 py-3 text-left shadow-sm transition hover:border-border hover:shadow-md"
+          >
+            <div
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
+              style={{ background: `${item.color}16` }}
+            >
+              <item.icon className="h-4 w-4" style={{ color: item.color }} />
             </div>
-          ) : (
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {activeShifts.map((s: any) => {
-                const start = new Date(s.startTime);
-                const end = new Date(s.endTime);
-                const sameDay = format(start, "ddMM") === format(end, "ddMM");
-                return (
-                  <div key={s.id} className="flex items-center gap-3 p-3 rounded-xl bg-muted/40 border border-border/50">
-                    <div className="h-2 w-2 rounded-full bg-green-500 animate-pulse shrink-0" />
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-semibold text-foreground truncate">{s.staffName}</p>
-                      {s.residentName && <p className="text-xs text-muted-foreground truncate">Cuidando: {s.residentName}</p>}
-                      <p className="text-xs text-muted-foreground">
-                        {sameDay
-                          ? `${format(start, "dd/MM")} · ${format(start, "HH:mm")} — ${format(end, "HH:mm")}`
-                          : `${format(start, "dd/MM HH:mm")} — ${format(end, "dd/MM HH:mm")}`}
-                      </p>
-                    </div>
-                  </div>
-                );
-              })}
+            <div className="min-w-0 flex-1">
+              <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">{item.label}</p>
+              <p className="mt-0.5 text-lg font-semibold tracking-tight text-foreground" style={{ fontFamily: "var(--font-display)" }}>
+                {item.value}
+              </p>
+              <p className="truncate text-[11px] text-muted-foreground">{item.hint}</p>
             </div>
-          )}
-        </CardContent>
-      </Card>
+            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/40" />
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

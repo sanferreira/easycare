@@ -7,6 +7,7 @@ export const NOTIFICATION_MODULE_LABELS = {
   crm: "CRM",
   clinical: "Prontuário",
   schedules: "Escalas",
+  agenda: "Agenda",
 } as const;
 
 export const NOTIFICATION_TYPES = {
@@ -24,6 +25,7 @@ export const NOTIFICATION_TYPES = {
   medicationDoseReminder: "medication_dose_reminder",
   medicationDoseOverdue: "medication_dose_overdue",
   medicationDoseAttention: "medication_dose_attention",
+  agendaReminder: "agenda_reminder",
 } as const;
 
 export type NotificationModule = keyof typeof NOTIFICATION_MODULE_LABELS;

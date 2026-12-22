@@ -565,6 +565,10 @@ function AdminDialog({ open, onOpenChange, medications, currentUserName, current
     },
     onSuccess: (result: { stockWarning?: string | null }) => {
       queryClient.invalidateQueries({ queryKey: ["/api/medication-administrations"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/pharmacy/items"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/pharmacy/lots"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/pharmacy/movements"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/pharmacy/alerts"] });
       if (result?.stockWarning) {
         toast({
           variant: "destructive",

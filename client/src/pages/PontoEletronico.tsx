@@ -26,6 +26,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Switch } from "@/components/ui/switch";
 import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
+import {
   AlertCircle,
   CalendarDays,
   CheckCircle2,
@@ -40,6 +46,7 @@ import {
   Printer,
   RotateCcw,
   Save,
+  Settings2,
   ShieldCheck,
   TimerReset,
   Trash2,
@@ -188,6 +195,7 @@ type LocationListView = "active" | "inactive";
 type EntryStatusFilter = "all" | "valid" | "manual_adjusted" | "pending_approval" | "rejected" | "out_of_range" | "corrected";
 type EntryEventFilter = "all" | TimeClockEventType;
 type TimeClockReviewTab = "closure" | "mirror" | "log";
+type TimeClockPageSection = "jornada" | "locais";
 type EditingLocationForm = {
   id: number;
   name: string;
@@ -368,6 +376,7 @@ export default function PontoEletronico() {
   const [month, setMonth] = useState(toMonthInputValue());
   const [selectedStaffId, setSelectedStaffId] = useState<string>("all");
   const [reviewTab, setReviewTab] = useState<TimeClockReviewTab>("mirror");
+  const [pageSection, setPageSection] = useState<TimeClockPageSection>("jornada");
   const [focusedEntryId, setFocusedEntryId] = useState<number | null>(null);
   const [focusedAdjustmentId, setFocusedAdjustmentId] = useState<number | null>(null);
   const [locationListView, setLocationListView] = useState<LocationListView>("active");
@@ -431,6 +440,17 @@ export default function PontoEletronico() {
     setFocusedEntryId(nextFocusedEntryId);
     setFocusedAdjustmentId(nextFocusedAdjustmentId);
 
+    if (requestedTab === "locations" || requestedTab === "locais") {
+      if (user?.role === "admin") {
+        setPageSection("locais");
+      } else {
+        setPageSection("jornada");
+      }
+      return;
+    }
+
+    setPageSection("jornada");
+
     if (nextFocusedEntryId || nextFocusedAdjustmentId) {
       setEntrySearch("");
       setEntryStatusFilter("all");
@@ -445,7 +465,7 @@ export default function PontoEletronico() {
     }
 
     setReviewTab(isManager ? "closure" : "mirror");
-  }, [isManager, routeLocation, routeSearch]);
+  }, [isManager, routeLocation, routeSearch, user?.role]);
 
   const statusQuery = useQuery<TimeClockStatus>({
     queryKey: ["/api/time-clock/status"],
@@ -1968,51 +1988,100 @@ export default function PontoEletronico() {
   };
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold text-foreground" style={{ fontFamily: "var(--font-display)" }}>
-            Ponto eletrônico
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {isManager ? "Gestão de jornada, locais e banco de horas." : "Registro de jornada e banco de horas."}
-          </p>
+    <div className="space-y-6 pb-8">
+      <div className="relative rounded-3xl border border-border/50 bg-gradient-to-br from-card via-card to-muted/30 px-5 py-5 sm:px-6 sm:py-6">
+        <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-3xl">
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,hsl(var(--primary)/0.08),transparent_55%)]" />
         </div>
-        <div className="flex flex-wrap items-end gap-2">
-          <div className="space-y-1">
-            <Label className="text-xs text-muted-foreground">Mes</Label>
-            <Input
-              type="month"
-              className="h-9 w-[150px]"
-              value={month}
-              onChange={(event) => setMonth(event.target.value || toMonthInputValue())}
-            />
+        <div className="relative flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+          <div className="space-y-1.5">
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-border/60 bg-background/70 px-2.5 py-1 text-[11px] font-medium text-muted-foreground backdrop-blur">
+              <Clock3 className="h-3 w-3" />
+              Controle de jornada
+            </div>
+            <h1
+              className="text-3xl font-semibold tracking-tight text-foreground"
+              style={{ fontFamily: "var(--font-display)" }}
+            >
+              Ponto eletrônico
+            </h1>
+            <p className="max-w-xl text-sm text-muted-foreground">
+              {pageSection === "locais"
+                ? "Cadastre e gerencie os locais autorizados para batida."
+                : isManager
+                  ? "Gestão de jornada, locais e banco de horas."
+                  : "Registro de jornada e banco de horas."}
+            </p>
           </div>
-          {isManager && (
-            <div className="space-y-1">
-              <Label className="text-xs text-muted-foreground">Colaborador</Label>
-              <Select value={selectedStaffId} onValueChange={setSelectedStaffId}>
-                <SelectTrigger className="h-9 w-[220px]">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Todos</SelectItem>
-                  {staffMembers.filter((member: any) => member.active !== false).map((member: any) => (
-                    <SelectItem key={member.id} value={String(member.id)}>
-                      {member.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+          {pageSection === "jornada" && (
+            <div className="flex w-full flex-col gap-2 rounded-2xl border border-border/60 bg-background/70 p-3 shadow-sm sm:w-auto sm:flex-row sm:items-end">
+              <div className="space-y-1">
+                <Label className="text-xs text-muted-foreground">Mês</Label>
+                <Input
+                  type="month"
+                  lang="pt-BR"
+                  className="h-9 w-full min-w-[12rem] rounded-lg pr-2 sm:w-[13.5rem] [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-100"
+                  value={month}
+                  onChange={(event) => setMonth(event.target.value || toMonthInputValue())}
+                />
+              </div>
+              {isManager && (
+                <div className="space-y-1">
+                  <Label className="text-xs text-muted-foreground">Colaborador</Label>
+                  <Select value={selectedStaffId} onValueChange={setSelectedStaffId}>
+                    <SelectTrigger className="h-9 w-full rounded-lg sm:w-[220px]">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Todos</SelectItem>
+                      {staffMembers.filter((member: any) => member.active !== false).map((member: any) => (
+                        <SelectItem key={member.id} value={String(member.id)}>
+                          {member.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
             </div>
           )}
         </div>
       </div>
 
-      {timeClockAlerts.length > 0 && (
+      {canConfigureLocations && (
+        <div className="flex w-full gap-1 rounded-2xl bg-muted/50 p-1 sm:w-auto">
+          <Button
+            type="button"
+            size="sm"
+            variant={pageSection === "jornada" ? "default" : "ghost"}
+            className="h-9 flex-1 gap-2 rounded-xl px-4 sm:flex-none"
+            onClick={() => setPageSection("jornada")}
+          >
+            <Clock3 className="h-4 w-4" />
+            Jornada
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant={pageSection === "locais" ? "default" : "ghost"}
+            className="h-9 flex-1 gap-2 rounded-xl px-4 sm:flex-none"
+            onClick={() => setPageSection("locais")}
+          >
+            <MapPin className="h-4 w-4" />
+            Locais
+            {activeLocations.length > 0 && (
+              <Badge variant="secondary" className="rounded-md px-1.5 text-[10px]">
+                {activeLocations.length}
+              </Badge>
+            )}
+          </Button>
+        </div>
+      )}
+
+      {pageSection === "jornada" && timeClockAlerts.length > 0 && (
         <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
           {timeClockAlerts.map((alert) => (
-            <div key={alert.title} className={`rounded-lg border px-3 py-2 ${alert.tone}`}>
+            <div key={alert.title} className={`rounded-xl border px-3.5 py-3 ${alert.tone}`}>
               <div className="flex items-start gap-2">
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                 <div className="min-w-0">
@@ -2025,89 +2094,85 @@ export default function PontoEletronico() {
         </div>
       )}
 
+      {pageSection === "jornada" && (
+      <>
       {isManager ? (
-        <div className="space-y-4">
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-            <Card className="border-border/70">
-              <CardContent className="p-4">
-                <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <MapPin className="h-3.5 w-3.5" />
-                  Locais ativos
-                </div>
-                <p className="mt-2 text-2xl font-semibold">{activeLocations.length}</p>
-                <p className="mt-1 text-xs text-muted-foreground">{inactiveLocations.length} inativo(s)</p>
-              </CardContent>
-            </Card>
-            <Card className="border-border/70">
-              <CardContent className="p-4">
-                <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <Clock3 className="h-3.5 w-3.5" />
-                  Batidas validas
-                </div>
-                <p className="mt-2 text-2xl font-semibold">{validEntries.length}</p>
-                <p className="mt-1 text-xs text-muted-foreground">{staffWithEntriesCount || 0} de {activeStaffCount || 0} colaborador(es)</p>
-              </CardContent>
-            </Card>
-            <Card className="border-border/70">
-              <CardContent className="p-4">
-                <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <AlertCircle className="h-3.5 w-3.5" />
-                  Fora do raio
-                </div>
-                <p className={`mt-2 text-2xl font-semibold ${outOfRangeAttempts.length > 0 ? "text-red-600" : "text-foreground"}`}>
-                  {outOfRangeAttempts.length}
-                </p>
-                <p className="mt-1 text-xs text-muted-foreground">tentativas bloqueadas/auditoria</p>
-              </CardContent>
-            </Card>
-            <Card className="border-border/70">
-              <CardContent className="p-4">
-                <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <TimerReset className="h-3.5 w-3.5" />
-                  Saldo do período
-                </div>
-                <p className={`mt-2 text-2xl font-semibold ${monthSummary.balanceMinutes < 0 ? "text-red-600" : "text-emerald-600"}`}>
-                  {formatMinutes(monthSummary.balanceMinutes)}
-                </p>
-                <p className="mt-1 text-xs text-muted-foreground">{monthSummary.incompleteDays} jornada(s) incompleta(s)</p>
-              </CardContent>
-            </Card>
+        <section className="space-y-3">
+          <div>
+            <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Visão do período</p>
+            <p className="mt-0.5 text-sm text-muted-foreground">Indicadores rápidos do mês selecionado</p>
           </div>
-
-          <Card className="border-border/70">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base">Banco de horas</CardTitle>
-            </CardHeader>
-            <CardContent className="grid gap-3 sm:grid-cols-3">
-              <div className="rounded-lg border border-border/70 p-3">
-                <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <CalendarDays className="h-3.5 w-3.5" />
-                  Previsto
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+            <div className="relative overflow-hidden rounded-2xl border border-border/60 bg-card/80 px-4 py-4">
+              <div className="pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full bg-[#22D3EE] opacity-[0.07]" />
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#22D3EE16]">
+                  <MapPin className="h-4 w-4 text-[#22D3EE]" />
                 </div>
-                <p className="mt-2 text-xl font-semibold">{formatMinutes(monthSummary.expectedMinutes)}</p>
+                <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Locais ativos</p>
               </div>
-              <div className="rounded-lg border border-border/70 p-3">
-                <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <Clock3 className="h-3.5 w-3.5" />
-                  Realizado
+              <p className="mt-3 text-2xl font-semibold tracking-tight" style={{ fontFamily: "var(--font-display)" }}>
+                {activeLocations.length}
+              </p>
+              <p className="mt-1.5 text-xs text-muted-foreground">{inactiveLocations.length} inativo(s)</p>
+            </div>
+            <div className="relative overflow-hidden rounded-2xl border border-border/60 bg-card/80 px-4 py-4">
+              <div className="pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full bg-[#1F6FEB] opacity-[0.07]" />
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#1F6FEB16]">
+                  <Clock3 className="h-4 w-4 text-[#1F6FEB]" />
                 </div>
-                <p className="mt-2 text-xl font-semibold">{formatMinutes(monthSummary.workedMinutes)}</p>
+                <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Batidas válidas</p>
               </div>
-              <div className="rounded-lg border border-border/70 p-3">
-                <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <TimerReset className="h-3.5 w-3.5" />
-                  Saldo
+              <p className="mt-3 text-2xl font-semibold tracking-tight" style={{ fontFamily: "var(--font-display)" }}>
+                {validEntries.length}
+              </p>
+              <p className="mt-1.5 text-xs text-muted-foreground">
+                {staffWithEntriesCount || 0} de {activeStaffCount || 0} colaborador(es)
+              </p>
+            </div>
+            <div className="relative overflow-hidden rounded-2xl border border-border/60 bg-card/80 px-4 py-4">
+              <div className="pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full bg-[#EF4444] opacity-[0.07]" />
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#EF444416]">
+                  <AlertCircle className="h-4 w-4 text-[#EF4444]" />
                 </div>
-                <p className={`mt-2 text-xl font-semibold ${monthSummary.balanceMinutes < 0 ? "text-red-600" : "text-emerald-600"}`}>
-                  {formatMinutes(monthSummary.balanceMinutes)}
-                </p>
+                <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Fora do raio</p>
               </div>
-            </CardContent>
-          </Card>
-        </div>
+              <p
+                className={`mt-3 text-2xl font-semibold tracking-tight ${outOfRangeAttempts.length > 0 ? "text-red-600" : "text-foreground"}`}
+                style={{ fontFamily: "var(--font-display)" }}
+              >
+                {outOfRangeAttempts.length}
+              </p>
+              <p className="mt-1.5 text-xs text-muted-foreground">Tentativas bloqueadas/auditoria</p>
+            </div>
+            <div className="relative overflow-hidden rounded-2xl border border-border/60 bg-card/80 px-4 py-4">
+              <div className="pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full bg-[#22C55E] opacity-[0.07]" />
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#22C55E16]">
+                  <TimerReset className="h-4 w-4 text-[#22C55E]" />
+                </div>
+                <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Saldo do período</p>
+              </div>
+              <p
+                className={`mt-3 text-2xl font-semibold tracking-tight ${monthSummary.balanceMinutes < 0 ? "text-red-600" : "text-emerald-600"}`}
+                style={{ fontFamily: "var(--font-display)" }}
+              >
+                {formatMinutes(monthSummary.balanceMinutes)}
+              </p>
+              <p className="mt-1.5 text-xs text-muted-foreground">{monthSummary.incompleteDays} jornada(s) incompleta(s)</p>
+            </div>
+          </div>
+        </section>
       ) : (
+        <section className="space-y-3">
+          <div>
+            <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Registro diário</p>
+            <p className="mt-0.5 text-sm text-muted-foreground">Batidas do dia e banco de horas do período</p>
+          </div>
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(360px,0.9fr)]">
-          <Card className="border-border/70">
+          <Card className="border-border/60 shadow-sm">
             <CardHeader className="pb-3">
               <div className="flex items-center justify-between gap-3">
                 <div>
@@ -2116,42 +2181,44 @@ export default function PontoEletronico() {
                     {statusQuery.data?.staff?.name ?? "Colaborador não vinculado"}
                   </p>
                 </div>
-                <Badge variant="outline" className={STATE_LABELS[currentState]?.tone ?? STATE_LABELS.closed.tone}>
+                <Badge variant="outline" className={cn("rounded-lg", STATE_LABELS[currentState]?.tone ?? STATE_LABELS.closed.tone)}>
                   {STATE_LABELS[currentState]?.label ?? "Sem jornada"}
                 </Badge>
               </div>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-                <div className="rounded-lg border border-border/70 p-4">
-                  <p className="text-xs text-muted-foreground">Horario atual</p>
-                  <p className="mt-2 text-3xl font-semibold tabular-nums">
+                <div className="rounded-2xl border border-border/70 bg-gradient-to-br from-card to-muted/30 p-4">
+                  <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Horário atual</p>
+                  <p className="mt-2 text-3xl font-semibold tracking-tight tabular-nums" style={{ fontFamily: "var(--font-display)" }}>
                     {now.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
                   </p>
                   <p className="mt-1 text-xs text-muted-foreground">
                     {now.toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit" })}
                   </p>
                 </div>
-                <div className="rounded-lg border border-border/70 p-4">
-                  <p className="text-xs text-muted-foreground">Proxima marcacao</p>
-                  <p className="mt-2 text-xl font-semibold">{nextActionText}</p>
+                <div className="rounded-2xl border border-border/70 bg-muted/10 p-4">
+                  <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Próxima marcação</p>
+                  <p className="mt-2 text-xl font-semibold tracking-tight" style={{ fontFamily: "var(--font-display)" }}>
+                    {nextActionText}
+                  </p>
                   <p className="mt-1 text-xs text-muted-foreground">{todayVisibleEntries.length} batida(s) hoje</p>
                 </div>
               </div>
 
               {activeLocations.length === 0 ? (
-                <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+                <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
                   Nenhum local autorizado ativo.
                 </div>
               ) : null}
 
               {monthIsClosed ? (
-                <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">
                   Competência fechada. Novas batidas e ajustes ficam bloqueados até reabertura.
                 </div>
               ) : null}
 
-              <div className={`rounded-lg border p-3 text-sm ${permissionView.tone}`}>
+              <div className={`rounded-xl border p-3 text-sm ${permissionView.tone}`}>
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex min-w-0 items-start gap-2">
                     <MapPin className="mt-0.5 h-4 w-4 shrink-0" />
@@ -2165,7 +2232,7 @@ export default function PontoEletronico() {
                       type="button"
                       variant="outline"
                       size="sm"
-                      className="shrink-0 gap-2 bg-background/80"
+                      className="shrink-0 gap-2 rounded-lg bg-background/80"
                       disabled={isReadingLocation || punchMutation.isPending}
                       onClick={handleEnableLocation}
                     >
@@ -2177,7 +2244,7 @@ export default function PontoEletronico() {
               </div>
 
               {!statusQuery.data?.staff ? (
-                <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
                   Usuário sem colaborador vinculado.
                 </div>
               ) : null}
@@ -2188,7 +2255,7 @@ export default function PontoEletronico() {
                   return (
                     <Button
                       key={eventType}
-                      className="h-12 justify-start gap-2"
+                      className="h-12 justify-start gap-2 rounded-xl shadow-lg shadow-primary/15"
                       disabled={
                         punchMutation.isPending
                         || isReadingLocation
@@ -2209,45 +2276,69 @@ export default function PontoEletronico() {
             </CardContent>
           </Card>
 
-          <Card className="border-border/70">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base">Banco de horas</CardTitle>
-            </CardHeader>
-            <CardContent className="grid gap-3 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3">
-              <div className="rounded-lg border border-border/70 p-3">
+          <div className="rounded-2xl border border-border/60 bg-card p-4 shadow-sm sm:p-5">
+            <div className="mb-3">
+              <h2 className="text-base font-semibold text-foreground">Banco de horas</h2>
+              <p className="mt-0.5 text-xs text-muted-foreground">Resumo do período selecionado</p>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3">
+              <div className="rounded-xl border border-border/70 bg-muted/10 p-3.5">
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
                   <CalendarDays className="h-3.5 w-3.5" />
                   Previsto
                 </div>
-                <p className="mt-2 text-xl font-semibold">{formatMinutes(monthSummary.expectedMinutes)}</p>
+                <p className="mt-2 text-xl font-semibold tracking-tight" style={{ fontFamily: "var(--font-display)" }}>
+                  {formatMinutes(monthSummary.expectedMinutes)}
+                </p>
               </div>
-              <div className="rounded-lg border border-border/70 p-3">
+              <div className="rounded-xl border border-border/70 bg-muted/10 p-3.5">
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
                   <Clock3 className="h-3.5 w-3.5" />
                   Realizado
                 </div>
-                <p className="mt-2 text-xl font-semibold">{formatMinutes(monthSummary.workedMinutes)}</p>
+                <p className="mt-2 text-xl font-semibold tracking-tight" style={{ fontFamily: "var(--font-display)" }}>
+                  {formatMinutes(monthSummary.workedMinutes)}
+                </p>
               </div>
-              <div className="rounded-lg border border-border/70 p-3">
+              <div className="rounded-xl border border-border/70 bg-muted/10 p-3.5">
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
                   <TimerReset className="h-3.5 w-3.5" />
                   Saldo
                 </div>
-                <p className={`mt-2 text-xl font-semibold ${monthSummary.balanceMinutes < 0 ? "text-red-600" : "text-emerald-600"}`}>
+                <p
+                  className={`mt-2 text-xl font-semibold tracking-tight ${monthSummary.balanceMinutes < 0 ? "text-red-600" : "text-emerald-600"}`}
+                  style={{ fontFamily: "var(--font-display)" }}
+                >
                   {formatMinutes(monthSummary.balanceMinutes)}
                 </p>
               </div>
-            </CardContent>
-          </Card>
+            </div>
+          </div>
         </div>
+        </section>
       )}
 
-      <div className="grid gap-4">
-        <Card className="border-border/70">
+      <section className="space-y-3">
+        <div className="flex items-end justify-between gap-3">
+          <div>
+            <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
+              {isManager ? "Operação" : "Correções"}
+            </p>
+            <p className="mt-0.5 text-sm text-muted-foreground">
+              {isManager ? "Pendências que precisam de revisão antes do fechamento" : "Solicitações de ajuste de batida"}
+            </p>
+          </div>
+        </div>
+        <Card className="border-border/60 shadow-sm">
           <CardHeader className="pb-3">
             <div className="flex items-center justify-between gap-2">
-              <CardTitle className="text-base">{isManager ? "Pendências de ponto" : "Solicitar correção"}</CardTitle>
-              <Badge variant="outline">
+              <div>
+                <CardTitle className="text-base">{isManager ? "Pendências de ponto" : "Solicitar correção"}</CardTitle>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  {isManager ? "Ajustes e batidas aguardando revisão" : "Envie correções de batidas do período"}
+                </p>
+              </div>
+              <Badge variant="outline" className="rounded-lg">
                 {isManager ? pendingAdjustments.length + pendingApprovalEntries.length : pendingAdjustments.length} pendente(s)
               </Badge>
             </div>
@@ -2255,7 +2346,7 @@ export default function PontoEletronico() {
           <CardContent className="space-y-4">
             {!isManager && (
               <div className="space-y-4">
-                <div className="flex flex-col gap-2 rounded-lg border border-border/70 bg-muted/20 p-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-col gap-2 rounded-xl border border-border/70 bg-muted/20 p-3.5 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0">
                     <p className="text-sm font-medium">
                       {selectedAdjustmentEntry ? "Corrigindo batida existente" : "Solicitação de batida"}
@@ -2270,7 +2361,7 @@ export default function PontoEletronico() {
                     type="button"
                     variant="outline"
                     size="sm"
-                    className="w-full gap-2 sm:w-auto"
+                    className="w-full gap-2 rounded-lg sm:w-auto"
                     onClick={startNewAdjustmentRequest}
                   >
                     Nova solicitação
@@ -2326,8 +2417,8 @@ export default function PontoEletronico() {
                 </div>
 
                 {adjustableEntries.length > 0 && (
-                  <div className="rounded-lg border border-border/70">
-                    <div className="border-b border-border/70 bg-muted/30 px-3 py-2 text-xs font-medium text-muted-foreground">
+                  <div className="overflow-hidden rounded-xl border border-border/70">
+                    <div className="border-b border-border/70 bg-muted/30 px-3 py-2 text-xs font-medium uppercase tracking-[0.06em] text-muted-foreground">
                       Batidas recentes para corrigir
                     </div>
                     <div className="divide-y divide-border/70">
@@ -2385,7 +2476,7 @@ export default function PontoEletronico() {
                     key={entry.id}
                     id={`time-clock-pending-entry-${entry.id}`}
                     className={cn(
-                      "rounded-lg border border-amber-200 bg-amber-50/40 p-3",
+                      "rounded-xl border border-amber-200 bg-amber-50/40 p-3.5",
                       focusedEntryId === entry.id && "border-primary bg-primary/5 shadow-sm ring-2 ring-primary/20",
                     )}
                   >
@@ -2438,9 +2529,19 @@ export default function PontoEletronico() {
 
             <div className="space-y-2">
               {adjustmentsQuery.isLoading ? (
-                <p className="text-sm text-muted-foreground">Carregando...</p>
+                <div className="rounded-xl border border-dashed border-border bg-muted/20 px-4 py-8 text-center text-sm text-muted-foreground">
+                  Carregando solicitações...
+                </div>
               ) : adjustments.length === 0 ? (
-                <p className="text-sm text-muted-foreground">Nenhuma solicitação no período.</p>
+                <div className="flex min-h-[140px] flex-col items-center justify-center rounded-xl border border-dashed border-border bg-muted/20 px-4 py-8 text-center">
+                  <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                    <ShieldCheck className="h-5 w-5" />
+                  </div>
+                  <p className="text-sm font-semibold text-foreground">Nenhuma solicitação no período</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {isManager ? "Quando houver ajustes, eles aparecem aqui para revisão." : "Suas solicitações de correção aparecerão nesta lista."}
+                  </p>
+                </div>
               ) : (
                 adjustments.slice(0, isManager ? 8 : 5).map((item) => {
                   const statusView = ADJUSTMENT_STATUS_LABELS[item.status] ?? ADJUSTMENT_STATUS_LABELS.pending;
@@ -2455,7 +2556,7 @@ export default function PontoEletronico() {
                       key={item.id}
                       id={`time-clock-adjustment-${item.id}`}
                       className={cn(
-                        "rounded-lg border border-border/70 p-3",
+                        "rounded-xl border border-border/70 p-3.5",
                         focusedAdjustmentId === item.id && "border-primary bg-primary/5 shadow-sm ring-2 ring-primary/20",
                       )}
                     >
@@ -2527,286 +2628,25 @@ export default function PontoEletronico() {
           </CardContent>
         </Card>
 
-      </div>
+      </section>
 
-      {canConfigureLocations && (
-        <Card className="border-border/70">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base">Locais autorizados</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid gap-3 lg:grid-cols-[minmax(180px,0.8fr)_120px_100px_110px]">
-              <div className="space-y-1">
-                <Label className="text-xs text-muted-foreground">Nome</Label>
-                <Input value={locationName} onChange={(event) => setLocationName(event.target.value)} />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs text-muted-foreground">
-                  {isLookingUpCep ? "Buscando CEP..." : "CEP"}
-                </Label>
-                <Input
-                  inputMode="numeric"
-                  value={locationCep}
-                  onChange={(event) => {
-                    setLocationCep(event.target.value);
-                    setCapturedLocation(null);
-                  }}
-                  placeholder="00000-000"
-                />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs text-muted-foreground">Número</Label>
-                <Input
-                  value={locationNumber}
-                  onChange={(event) => {
-                    setLocationNumber(event.target.value);
-                    setCapturedLocation(null);
-                  }}
-                  placeholder="123"
-                />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs text-muted-foreground">Raio</Label>
-                <Input
-                  type="number"
-                  min={25}
-                  max={5000}
-                  value={locationRadius}
-                  onChange={(event) => setLocationRadius(Number(event.target.value || 200))}
-                />
-              </div>
-            </div>
-            <div className="grid gap-3 lg:grid-cols-[minmax(260px,1fr)_auto_auto_auto]">
-              <div className="space-y-1">
-                <Label className="text-xs text-muted-foreground">Endereço</Label>
-                <Input
-                  value={locationAddress}
-                  onChange={(event) => {
-                    setLocationAddress(event.target.value);
-                    setCapturedLocation(null);
-                  }}
-                  placeholder="Rua, número, bairro"
-                />
-              </div>
-              <Button
-                variant="outline"
-                className="mt-auto h-10 gap-2"
-                onClick={handleFindAddressLocation}
-                disabled={isLookingUpLocation || createLocationMutation.isPending}
-              >
-                <MapPin className="h-4 w-4" />
-                {isGeocodingAddress ? "Buscando..." : "Buscar local pelo endereço"}
-              </Button>
-              <Button
-                variant="outline"
-                className="mt-auto h-10 gap-2"
-                onClick={handleFindLocation}
-                disabled={isLookingUpLocation || createLocationMutation.isPending}
-              >
-                <Navigation className="h-4 w-4" />
-                {isReadingLocation || isResolvingLocationName ? "Buscando..." : "Usar GPS atual"}
-              </Button>
-              <Button
-                className="mt-auto h-10 gap-2"
-                onClick={handleSaveLocation}
-                disabled={isLookingUpLocation || createLocationMutation.isPending}
-              >
-                <MapPin className="h-4 w-4" />
-                Salvar local
-              </Button>
-            </div>
-            {capturedLocation && (
-              <div className="rounded-lg border border-border/70 bg-muted/30 p-3 text-sm">
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <MapPin className="h-4 w-4 text-primary" />
-                  <span className="font-medium text-foreground">
-                    {locationAddress || capturedLocation.label || locationName || "Local capturado"}
-                  </span>
-                  <span className="text-xs text-muted-foreground">
-                    {formatCoordinate(capturedLocation.latitude)}, {formatCoordinate(capturedLocation.longitude)}
-                  </span>
-                </div>
-                {capturedLocation.accuracy !== null && (
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Precisao aproximada: {formatMeters(capturedLocation.accuracy)}
-                  </p>
-                )}
-              </div>
-            )}
-            <div className="space-y-3">
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex gap-2">
-                  <Button
-                    type="button"
-                    variant={locationListView === "active" ? "default" : "outline"}
-                    size="sm"
-                    onClick={() => setLocationListView("active")}
-                  >
-                    Ativos ({activeLocations.length})
-                  </Button>
-                  <Button
-                    type="button"
-                    variant={locationListView === "inactive" ? "default" : "outline"}
-                    size="sm"
-                    onClick={() => setLocationListView("inactive")}
-                  >
-                    Inativos ({inactiveLocations.length})
-                  </Button>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  {locationListView === "active" ? "Locais usados para validar novas batidas." : "Locais removidos ficam apenas para historico."}
-                </p>
-              </div>
-
-              <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
-                {locations.length === 0 ? (
-                  <div className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">
-                    Nenhum local cadastrado.
-                  </div>
-                ) : visibleLocations.length === 0 ? (
-                  <div className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">
-                    {locationListView === "active" ? "Nenhum local ativo." : "Nenhum local inativo."}
-                  </div>
-                ) : (
-                  visibleLocations.map((location) => (
-                    <div key={location.id} className="rounded-lg border border-border/70 p-3">
-                      {editingLocation?.id === location.id ? (
-                        <div className="space-y-3">
-                          <div className="space-y-1">
-                            <Label className="text-xs text-muted-foreground">Nome</Label>
-                            <Input
-                              value={editingLocation.name}
-                              onChange={(event) => setEditingLocation((current) =>
-                                current ? { ...current, name: event.target.value } : current,
-                              )}
-                            />
-                          </div>
-                          <div className="space-y-1">
-                            <Label className="text-xs text-muted-foreground">Endereço</Label>
-                            <Input
-                              value={editingLocation.address}
-                              onChange={(event) => setEditingLocation((current) =>
-                                current ? { ...current, address: event.target.value } : current,
-                              )}
-                            />
-                          </div>
-                          <div className="space-y-1">
-                            <Label className="text-xs text-muted-foreground">Raio</Label>
-                            <Input
-                              type="number"
-                              min={25}
-                              max={5000}
-                              value={editingLocation.radiusMeters}
-                              onChange={(event) => setEditingLocation((current) =>
-                                current ? { ...current, radiusMeters: Number(event.target.value || 200) } : current,
-                              )}
-                            />
-                          </div>
-                          <div className="flex justify-end gap-2">
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              className="h-8 gap-2"
-                              disabled={updateLocationMutation.isPending}
-                              onClick={() => setEditingLocation(null)}
-                            >
-                              <X className="h-3.5 w-3.5" />
-                              Cancelar
-                            </Button>
-                            <Button
-                              type="button"
-                              size="sm"
-                              className="h-8 gap-2"
-                              disabled={updateLocationMutation.isPending}
-                              onClick={() => editingLocation && updateLocationMutation.mutate(editingLocation)}
-                            >
-                              <Save className="h-3.5 w-3.5" />
-                              Salvar
-                            </Button>
-                          </div>
-                        </div>
-                      ) : (
-                        <>
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex min-w-0 items-center gap-2">
-                              <MapPin className="h-4 w-4 shrink-0 text-primary" />
-                              <p className="truncate text-sm font-medium">{location.name}</p>
-                            </div>
-                            {location.active !== false ? (
-                              <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-700">
-                                <ShieldCheck className="mr-1 h-3 w-3" />
-                                Ativo
-                              </Badge>
-                            ) : (
-                              <Badge variant="outline">Inativo</Badge>
-                            )}
-                          </div>
-                          <p className="mt-2 text-xs text-muted-foreground">
-                            Raio {formatMeters(location.radiusMeters)}
-                          </p>
-                          {location.address && (
-                            <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
-                              {location.address}
-                            </p>
-                          )}
-                          <div className="mt-3 flex flex-wrap justify-end gap-2">
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              className="h-8 gap-2"
-                              disabled={updateLocationMutation.isPending || updateLocationStatusMutation.isPending}
-                              onClick={() => startEditingLocation(location)}
-                            >
-                              Editar
-                            </Button>
-                            {location.active !== false ? (
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                className="h-8 gap-2 text-red-600 hover:text-red-700"
-                                disabled={updateLocationStatusMutation.isPending}
-                                onClick={() => updateLocationStatusMutation.mutate({ id: location.id, active: false })}
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                                Remover
-                              </Button>
-                            ) : (
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                className="h-8 gap-2"
-                                disabled={updateLocationStatusMutation.isPending}
-                                onClick={() => updateLocationStatusMutation.mutate({ id: location.id, active: true })}
-                              >
-                                <RotateCcw className="h-3.5 w-3.5" />
-                                Reativar
-                              </Button>
-                            )}
-                          </div>
-                        </>
-                      )}
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
-      <Card className="border-border/70">
+      <section className="space-y-3">
+        <div>
+          <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Conferência</p>
+          <p className="mt-0.5 text-sm text-muted-foreground">
+            Banco de horas, fechamento da competência e espelho mensal
+          </p>
+        </div>
+      <Card className="border-border/60 shadow-sm">
         <CardHeader className="pb-3">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div className="min-w-0">
-              <CardTitle className="text-base">Conferencia mensal</CardTitle>
+              <CardTitle className="text-base">Conferência mensal</CardTitle>
+              <p className="mt-0.5 text-xs text-muted-foreground">Fechamento, espelho e auditoria das batidas</p>
               <div className="mt-2 flex flex-wrap gap-2">
-                <Badge variant="outline">{dailySummaries.length} dia(s)</Badge>
-                <Badge variant="outline">{entries.length} batida(s)</Badge>
-                <Badge variant="outline">{entryAuditGroups.length} grupo(s)</Badge>
+                <Badge variant="outline" className="rounded-lg">{dailySummaries.length} dia(s)</Badge>
+                <Badge variant="outline" className="rounded-lg">{entries.length} batida(s)</Badge>
+                <Badge variant="outline" className="rounded-lg">{entryAuditGroups.length} grupo(s)</Badge>
               </div>
             </div>
             <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
@@ -2814,7 +2654,7 @@ export default function PontoEletronico() {
                 type="button"
                 variant="default"
                 size="sm"
-                className="w-full gap-2 sm:w-auto"
+                className="w-full gap-2 rounded-lg shadow-lg shadow-primary/15 sm:w-auto"
                 disabled={dailySummaries.length === 0 && entries.length === 0}
                 onClick={exportMirrorPdf}
               >
@@ -2825,7 +2665,7 @@ export default function PontoEletronico() {
                 type="button"
                 variant="outline"
                 size="sm"
-                className="w-full gap-2 sm:w-auto"
+                className="w-full gap-2 rounded-lg sm:w-auto"
                 disabled={dailySummaries.length === 0 && entries.length === 0}
                 onClick={exportMirrorCsv}
               >
@@ -2837,56 +2677,68 @@ export default function PontoEletronico() {
         </CardHeader>
         <CardContent>
           <Tabs value={reviewTab} onValueChange={(value) => setReviewTab(value as TimeClockReviewTab)} className="space-y-4">
-            <TabsList className={`grid h-auto w-full rounded-lg border border-border/70 bg-muted/60 p-1 shadow-sm sm:w-auto ${isManager ? "grid-cols-3" : "grid-cols-2"}`}>
-              {isManager && <TabsTrigger value="closure" className="h-10 px-3 text-xs font-semibold sm:h-9 sm:text-sm">Fechamento</TabsTrigger>}
-              <TabsTrigger value="mirror" className="h-10 px-3 text-xs font-semibold sm:h-9 sm:text-sm">Espelho mensal</TabsTrigger>
-              <TabsTrigger value="log" className="h-10 px-3 text-xs font-semibold sm:h-9 sm:text-sm">Log</TabsTrigger>
+            <TabsList className={cn("grid h-11 w-full rounded-2xl bg-muted/50 p-1 sm:w-auto", isManager ? "grid-cols-3" : "grid-cols-2")}>
+              {isManager && <TabsTrigger value="closure" className="h-9 rounded-xl px-3 text-xs sm:text-sm">Fechamento</TabsTrigger>}
+              <TabsTrigger value="mirror" className="h-9 rounded-xl px-3 text-xs sm:text-sm">Espelho mensal</TabsTrigger>
+              <TabsTrigger value="log" className="h-9 rounded-xl px-3 text-xs sm:text-sm">Log</TabsTrigger>
             </TabsList>
 
             {isManager && (
               <TabsContent value="closure" className="mt-0 space-y-4">
-                <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
+                <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
                   <div className="space-y-4">
-                    <div className={`rounded-lg border p-4 ${closureStatusView.tone}`}>
+                    <div className={`rounded-xl border p-4 ${closureStatusView.tone}`}>
                       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                         <div>
                           <p className="text-sm font-semibold">{closureStatusView.label}</p>
                           <p className="mt-1 text-xs opacity-85">{closureStatusView.description}</p>
                         </div>
-                        <Badge variant="outline" className="w-fit bg-background/70">
+                        <Badge variant="outline" className="w-fit rounded-lg bg-background/70">
                           {month}
                         </Badge>
                       </div>
                     </div>
 
-                    <div className="grid gap-3 md:grid-cols-3">
-                      <div className="rounded-lg border border-border/70 p-3">
-                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                          <CalendarDays className="h-3.5 w-3.5" />
-                          Previsto
+                    <div className="rounded-xl border border-border/70 bg-card p-3.5">
+                      <p className="mb-3 text-[11px] font-medium uppercase tracking-[0.06em] text-muted-foreground">
+                        Banco de horas do período
+                      </p>
+                      <div className="grid gap-3 sm:grid-cols-3">
+                        <div className="rounded-xl border border-border/60 bg-muted/10 p-3">
+                          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                            <CalendarDays className="h-3.5 w-3.5" />
+                            Previsto
+                          </div>
+                          <p className="mt-2 text-xl font-semibold tracking-tight" style={{ fontFamily: "var(--font-display)" }}>
+                            {formatMinutes(monthSummary.expectedMinutes)}
+                          </p>
                         </div>
-                        <p className="mt-2 text-xl font-semibold">{formatMinutes(monthSummary.expectedMinutes)}</p>
-                      </div>
-                      <div className="rounded-lg border border-border/70 p-3">
-                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                          <Clock3 className="h-3.5 w-3.5" />
-                          Realizado
+                        <div className="rounded-xl border border-border/60 bg-muted/10 p-3">
+                          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                            <Clock3 className="h-3.5 w-3.5" />
+                            Realizado
+                          </div>
+                          <p className="mt-2 text-xl font-semibold tracking-tight" style={{ fontFamily: "var(--font-display)" }}>
+                            {formatMinutes(monthSummary.workedMinutes)}
+                          </p>
                         </div>
-                        <p className="mt-2 text-xl font-semibold">{formatMinutes(monthSummary.workedMinutes)}</p>
-                      </div>
-                      <div className="rounded-lg border border-border/70 p-3">
-                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                          <TimerReset className="h-3.5 w-3.5" />
-                          Saldo
+                        <div className="rounded-xl border border-border/60 bg-muted/10 p-3">
+                          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                            <TimerReset className="h-3.5 w-3.5" />
+                            Saldo
+                          </div>
+                          <p
+                            className={`mt-2 text-xl font-semibold tracking-tight ${monthSummary.balanceMinutes < 0 ? "text-red-600" : "text-emerald-600"}`}
+                            style={{ fontFamily: "var(--font-display)" }}
+                          >
+                            {formatMinutes(monthSummary.balanceMinutes)}
+                          </p>
                         </div>
-                        <p className={`mt-2 text-xl font-semibold ${monthSummary.balanceMinutes < 0 ? "text-red-600" : "text-emerald-600"}`}>
-                          {formatMinutes(monthSummary.balanceMinutes)}
-                        </p>
                       </div>
                     </div>
 
-                    <div className="rounded-lg border border-border/70">
-                      <div className="border-b border-border/70 bg-muted/30 px-3 py-2 text-xs font-medium text-muted-foreground">
+                    <div className="overflow-hidden rounded-xl border border-border/70">
+                      <div className="border-b border-border/70 bg-muted/30 px-3 py-2 text-xs font-medium uppercase tracking-[0.06em] text-muted-foreground">
                         Checklist de fechamento
                       </div>
                       <div className="grid gap-2 p-3 sm:grid-cols-2">
@@ -2908,131 +2760,142 @@ export default function PontoEletronico() {
                       </div>
                     </div>
 
-                    <div className="rounded-lg border border-border/70">
-                      <div className="flex flex-col gap-2 border-b border-border/70 bg-muted/30 px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
-                        <p className="text-xs font-medium text-muted-foreground">Regras de cálculo</p>
-                        {!canConfigureTimeClockRules && (
-                          <Badge variant="outline" className="w-fit">Somente admin edita</Badge>
-                        )}
-                      </div>
-                      <div className="space-y-4 p-3">
-                        <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-6">
-                          <div className="space-y-1">
-                            <Label className="text-xs text-muted-foreground">Atraso tolerado</Label>
-                            <Input
-                              type="number"
-                              min={0}
-                              max={240}
-                              value={timeClockDraft.lateToleranceMinutes}
-                              disabled={!canConfigureTimeClockRules || updateEnvironmentSettingsMutation.isPending}
-                              onChange={(event) => updateTimeClockDraft("lateToleranceMinutes", Number(event.target.value || 0))}
-                            />
+                    <Accordion type="single" collapsible className="rounded-xl border border-border/70 px-3">
+                      <AccordionItem value="rules" className="border-0">
+                        <AccordionTrigger className="py-3 hover:no-underline">
+                          <div className="flex flex-wrap items-center gap-2 pr-2 text-left">
+                            <Settings2 className="h-4 w-4 text-muted-foreground" />
+                            <span className="text-sm font-medium">Regras de cálculo</span>
+                            {!canConfigureTimeClockRules && (
+                              <Badge variant="outline" className="rounded-md text-[10px]">Somente admin edita</Badge>
+                            )}
                           </div>
-                          <div className="space-y-1">
-                            <Label className="text-xs text-muted-foreground">Extra tolerada</Label>
-                            <Input
-                              type="number"
-                              min={0}
-                              max={240}
-                              value={timeClockDraft.overtimeToleranceMinutes}
-                              disabled={!canConfigureTimeClockRules || updateEnvironmentSettingsMutation.isPending}
-                              onChange={(event) => updateTimeClockDraft("overtimeToleranceMinutes", Number(event.target.value || 0))}
-                            />
+                        </AccordionTrigger>
+                        <AccordionContent className="space-y-4 pb-4">
+                          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                            <div className="space-y-1">
+                              <Label className="text-xs text-muted-foreground">Atraso tolerado</Label>
+                              <Input
+                                type="number"
+                                min={0}
+                                max={240}
+                                className="rounded-lg"
+                                value={timeClockDraft.lateToleranceMinutes}
+                                disabled={!canConfigureTimeClockRules || updateEnvironmentSettingsMutation.isPending}
+                                onChange={(event) => updateTimeClockDraft("lateToleranceMinutes", Number(event.target.value || 0))}
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <Label className="text-xs text-muted-foreground">Extra tolerada</Label>
+                              <Input
+                                type="number"
+                                min={0}
+                                max={240}
+                                className="rounded-lg"
+                                value={timeClockDraft.overtimeToleranceMinutes}
+                                disabled={!canConfigureTimeClockRules || updateEnvironmentSettingsMutation.isPending}
+                                onChange={(event) => updateTimeClockDraft("overtimeToleranceMinutes", Number(event.target.value || 0))}
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <Label className="text-xs text-muted-foreground">Duração da pausa</Label>
+                              <Input
+                                type="number"
+                                min={0}
+                                max={720}
+                                className="rounded-lg"
+                                value={timeClockDraft.breakDurationMinutes}
+                                disabled={!canConfigureTimeClockRules || updateEnvironmentSettingsMutation.isPending}
+                                onChange={(event) => updateTimeClockDraft("breakDurationMinutes", Number(event.target.value || 0))}
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <Label className="text-xs text-muted-foreground">Avisar antes</Label>
+                              <Input
+                                type="number"
+                                min={0}
+                                max={120}
+                                className="rounded-lg"
+                                value={timeClockDraft.breakReminderBeforeMinutes}
+                                disabled={!canConfigureTimeClockRules || updateEnvironmentSettingsMutation.isPending}
+                                onChange={(event) => updateTimeClockDraft("breakReminderBeforeMinutes", Number(event.target.value || 0))}
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <Label className="text-xs text-muted-foreground">Noturno inicia</Label>
+                              <Input
+                                type="time"
+                                className="rounded-lg"
+                                value={timeClockDraft.nightStartTime}
+                                disabled={!canConfigureTimeClockRules || updateEnvironmentSettingsMutation.isPending}
+                                onChange={(event) => updateTimeClockDraft("nightStartTime", event.target.value)}
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <Label className="text-xs text-muted-foreground">Noturno termina</Label>
+                              <Input
+                                type="time"
+                                className="rounded-lg"
+                                value={timeClockDraft.nightEndTime}
+                                disabled={!canConfigureTimeClockRules || updateEnvironmentSettingsMutation.isPending}
+                                onChange={(event) => updateTimeClockDraft("nightEndTime", event.target.value)}
+                              />
+                            </div>
                           </div>
-                          <div className="space-y-1">
-                            <Label className="text-xs text-muted-foreground">Duracao da pausa</Label>
-                            <Input
-                              type="number"
-                              min={0}
-                              max={720}
-                              value={timeClockDraft.breakDurationMinutes}
-                              disabled={!canConfigureTimeClockRules || updateEnvironmentSettingsMutation.isPending}
-                              onChange={(event) => updateTimeClockDraft("breakDurationMinutes", Number(event.target.value || 0))}
-                            />
+                          <div className="grid gap-2 sm:grid-cols-3">
+                            <label className="flex items-center justify-between gap-3 rounded-xl border border-border/70 px-3 py-2.5 text-sm">
+                              <span>Bloquear incompletas</span>
+                              <Switch
+                                checked={timeClockDraft.blockCloseWithIncompleteDays}
+                                disabled={!canConfigureTimeClockRules || updateEnvironmentSettingsMutation.isPending}
+                                onCheckedChange={(checked) => updateTimeClockDraft("blockCloseWithIncompleteDays", checked)}
+                              />
+                            </label>
+                            <label className="flex items-center justify-between gap-3 rounded-xl border border-border/70 px-3 py-2.5 text-sm">
+                              <span>Bloquear faltas</span>
+                              <Switch
+                                checked={timeClockDraft.blockCloseWithAbsences}
+                                disabled={!canConfigureTimeClockRules || updateEnvironmentSettingsMutation.isPending}
+                                onCheckedChange={(checked) => updateTimeClockDraft("blockCloseWithAbsences", checked)}
+                              />
+                            </label>
+                            <label className="flex items-center justify-between gap-3 rounded-xl border border-border/70 px-3 py-2.5 text-sm">
+                              <span>Bloquear fora do raio</span>
+                              <Switch
+                                checked={timeClockDraft.blockCloseWithOutOfRangeAttempts}
+                                disabled={!canConfigureTimeClockRules || updateEnvironmentSettingsMutation.isPending}
+                                onCheckedChange={(checked) => updateTimeClockDraft("blockCloseWithOutOfRangeAttempts", checked)}
+                              />
+                            </label>
                           </div>
-                          <div className="space-y-1">
-                            <Label className="text-xs text-muted-foreground">Avisar antes</Label>
-                            <Input
-                              type="number"
-                              min={0}
-                              max={120}
-                              value={timeClockDraft.breakReminderBeforeMinutes}
-                              disabled={!canConfigureTimeClockRules || updateEnvironmentSettingsMutation.isPending}
-                              onChange={(event) => updateTimeClockDraft("breakReminderBeforeMinutes", Number(event.target.value || 0))}
-                            />
-                          </div>
-                          <div className="space-y-1">
-                            <Label className="text-xs text-muted-foreground">Noturno inicia</Label>
-                            <Input
-                              type="time"
-                              value={timeClockDraft.nightStartTime}
-                              disabled={!canConfigureTimeClockRules || updateEnvironmentSettingsMutation.isPending}
-                              onChange={(event) => updateTimeClockDraft("nightStartTime", event.target.value)}
-                            />
-                          </div>
-                          <div className="space-y-1">
-                            <Label className="text-xs text-muted-foreground">Noturno termina</Label>
-                            <Input
-                              type="time"
-                              value={timeClockDraft.nightEndTime}
-                              disabled={!canConfigureTimeClockRules || updateEnvironmentSettingsMutation.isPending}
-                              onChange={(event) => updateTimeClockDraft("nightEndTime", event.target.value)}
-                            />
-                          </div>
-                        </div>
-                        <div className="grid gap-2 md:grid-cols-3">
-                          <label className="flex items-center justify-between gap-3 rounded-lg border border-border/70 px-3 py-2 text-sm">
-                            <span>Bloquear incompletas</span>
-                            <Switch
-                              checked={timeClockDraft.blockCloseWithIncompleteDays}
-                              disabled={!canConfigureTimeClockRules || updateEnvironmentSettingsMutation.isPending}
-                              onCheckedChange={(checked) => updateTimeClockDraft("blockCloseWithIncompleteDays", checked)}
-                            />
-                          </label>
-                          <label className="flex items-center justify-between gap-3 rounded-lg border border-border/70 px-3 py-2 text-sm">
-                            <span>Bloquear faltas</span>
-                            <Switch
-                              checked={timeClockDraft.blockCloseWithAbsences}
-                              disabled={!canConfigureTimeClockRules || updateEnvironmentSettingsMutation.isPending}
-                              onCheckedChange={(checked) => updateTimeClockDraft("blockCloseWithAbsences", checked)}
-                            />
-                          </label>
-                          <label className="flex items-center justify-between gap-3 rounded-lg border border-border/70 px-3 py-2 text-sm">
-                            <span>Bloquear fora do raio</span>
-                            <Switch
-                              checked={timeClockDraft.blockCloseWithOutOfRangeAttempts}
-                              disabled={!canConfigureTimeClockRules || updateEnvironmentSettingsMutation.isPending}
-                              onCheckedChange={(checked) => updateTimeClockDraft("blockCloseWithOutOfRangeAttempts", checked)}
-                            />
-                          </label>
-                        </div>
-                        {canConfigureTimeClockRules && (
-                          <div className="flex justify-end">
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              className="gap-2"
-                              disabled={updateEnvironmentSettingsMutation.isPending}
-                              onClick={handleSaveTimeClockRules}
-                            >
-                              <Save className="h-4 w-4" />
-                              Salvar regras
-                            </Button>
-                          </div>
-                        )}
-                      </div>
-                    </div>
+                          {canConfigureTimeClockRules && (
+                            <div className="flex justify-end">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="gap-2 rounded-lg"
+                                disabled={updateEnvironmentSettingsMutation.isPending}
+                                onClick={handleSaveTimeClockRules}
+                              >
+                                <Save className="h-4 w-4" />
+                                Salvar regras
+                              </Button>
+                            </div>
+                          )}
+                        </AccordionContent>
+                      </AccordionItem>
+                    </Accordion>
                   </div>
 
                   <div className="space-y-4">
-                    <div className="rounded-lg border border-border/70 p-4">
+                    <div className="rounded-xl border border-border/70 bg-card p-4 shadow-sm">
                       <div className="flex items-center justify-between gap-2">
                         <p className="text-sm font-semibold">Ação do mês</p>
                         {monthIsClosed ? (
-                          <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-700">Fechado</Badge>
+                          <Badge variant="outline" className="rounded-lg border-emerald-200 bg-emerald-50 text-emerald-700">Fechado</Badge>
                         ) : (
-                          <Badge variant="outline" className="border-amber-200 bg-amber-50 text-amber-700">Aberto</Badge>
+                          <Badge variant="outline" className="rounded-lg border-amber-200 bg-amber-50 text-amber-700">Aberto</Badge>
                         )}
                       </div>
                       <div className="mt-4 space-y-1">
@@ -3044,10 +2907,10 @@ export default function PontoEletronico() {
                           placeholder="Ex: fechamento validado com pendências justificadas."
                         />
                       </div>
-                      <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-1">
+                      <div className="mt-4 grid gap-2">
                         <Button
                           type="button"
-                          className="gap-2"
+                          className="gap-2 rounded-lg shadow-lg shadow-primary/15"
                           disabled={closureMutation.isPending || !canCloseMonth}
                           onClick={() => closureMutation.mutate("close")}
                         >
@@ -3057,7 +2920,7 @@ export default function PontoEletronico() {
                         <Button
                           type="button"
                           variant="outline"
-                          className="gap-2"
+                          className="gap-2 rounded-lg"
                           disabled={closureMutation.isPending || !monthIsClosed}
                           onClick={() => closureMutation.mutate("reopen")}
                         >
@@ -3067,16 +2930,18 @@ export default function PontoEletronico() {
                       </div>
                     </div>
 
-                    <div className="rounded-lg border border-border/70">
-                      <div className="border-b border-border/70 bg-muted/30 px-3 py-2 text-xs font-medium text-muted-foreground">
+                    <div className="overflow-hidden rounded-xl border border-border/70">
+                      <div className="border-b border-border/70 bg-muted/30 px-3 py-2 text-xs font-medium uppercase tracking-[0.06em] text-muted-foreground">
                         Auditoria recente
                       </div>
                       {recentAuditLogs.length === 0 ? (
-                        <p className="p-3 text-sm text-muted-foreground">Sem eventos no período.</p>
+                        <div className="px-3 py-8 text-center text-sm text-muted-foreground">
+                          Sem eventos no período.
+                        </div>
                       ) : (
                         <div className="divide-y divide-border/70">
                           {recentAuditLogs.slice(0, 5).map((log) => (
-                            <div key={log.id} className="px-3 py-2 text-sm">
+                            <div key={log.id} className="px-3 py-2.5 text-sm">
                               <p className="font-medium">{log.action}</p>
                               <p className="text-xs text-muted-foreground">
                                 {log.performedByName ?? "-"} - {formatDateTime(log.createdAt)}
@@ -3358,6 +3223,343 @@ export default function PontoEletronico() {
           </Tabs>
         </CardContent>
       </Card>
+      </section>
+      </>
+      )}
+
+      {canConfigureLocations && pageSection === "locais" && (
+        <section className="space-y-3">
+          <div>
+            <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Configuração</p>
+            <p className="mt-0.5 text-sm text-muted-foreground">Locais onde as batidas são aceitas</p>
+          </div>
+
+          <Card className="border-border/60 shadow-sm">
+            <CardHeader className="pb-3">
+              <div>
+                <CardTitle className="text-base">Locais autorizados</CardTitle>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  Cadastre a unidade e o raio. Na batida, o sistema compara com o GPS do aparelho do colaborador.
+                </p>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-5">
+              <div className="rounded-2xl border border-border/70 bg-muted/10 p-4 space-y-4">
+                <div>
+                  <p className="text-sm font-medium text-foreground">Novo local</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    Use endereço/CEP ou capture a posição deste aparelho agora.
+                  </p>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1.2fr)_140px_110px_120px]">
+                  <div className="space-y-1">
+                    <Label className="text-xs text-muted-foreground">Nome do local</Label>
+                    <Input
+                      className="rounded-lg"
+                      value={locationName}
+                      onChange={(event) => setLocationName(event.target.value)}
+                      placeholder="Ex: Sede, Unidade Centro"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs text-muted-foreground">
+                      {isLookingUpCep ? "Buscando CEP..." : "CEP"}
+                    </Label>
+                    <Input
+                      className="rounded-lg"
+                      inputMode="numeric"
+                      value={locationCep}
+                      onChange={(event) => {
+                        setLocationCep(event.target.value);
+                        setCapturedLocation(null);
+                      }}
+                      placeholder="00000-000"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs text-muted-foreground">Número</Label>
+                    <Input
+                      className="rounded-lg"
+                      value={locationNumber}
+                      onChange={(event) => {
+                        setLocationNumber(event.target.value);
+                        setCapturedLocation(null);
+                      }}
+                      placeholder="123"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs text-muted-foreground">Raio (metros)</Label>
+                    <Input
+                      className="rounded-lg"
+                      type="number"
+                      min={25}
+                      max={5000}
+                      value={locationRadius}
+                      onChange={(event) => setLocationRadius(Number(event.target.value || 200))}
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <Label className="text-xs text-muted-foreground">Endereço</Label>
+                  <Input
+                    className="rounded-lg"
+                    value={locationAddress}
+                    onChange={(event) => {
+                      setLocationAddress(event.target.value);
+                      setCapturedLocation(null);
+                    }}
+                    placeholder="Rua, bairro, cidade"
+                  />
+                </div>
+
+                <div className="grid gap-2 lg:grid-cols-[1fr_1fr_auto]">
+                  <Button
+                    variant="outline"
+                    className="h-10 gap-2 rounded-lg"
+                    onClick={handleFindAddressLocation}
+                    disabled={isLookingUpLocation || createLocationMutation.isPending}
+                  >
+                    <MapPin className="h-4 w-4" />
+                    {isGeocodingAddress ? "Buscando endereço..." : "Localizar pelo endereço"}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    className="h-10 gap-2 rounded-lg"
+                    onClick={handleFindLocation}
+                    disabled={isLookingUpLocation || createLocationMutation.isPending}
+                  >
+                    <Navigation className="h-4 w-4" />
+                    {isReadingLocation || isResolvingLocationName ? "Lendo GPS..." : "Usar GPS deste aparelho"}
+                  </Button>
+                  <Button
+                    className="h-10 gap-2 rounded-lg shadow-lg shadow-primary/15"
+                    onClick={handleSaveLocation}
+                    disabled={isLookingUpLocation || createLocationMutation.isPending}
+                  >
+                    <Save className="h-4 w-4" />
+                    Salvar local
+                  </Button>
+                </div>
+
+                <div className="rounded-xl border border-dashed border-border/80 bg-background/70 px-3.5 py-3 text-xs text-muted-foreground">
+                  <p>
+                    <span className="font-medium text-foreground">CEP:</span>{" "}
+                    preenche o endereço e resolve a coordenada pelo mapa (mesmo critério do botão de localizar). Informe o número para afinar.
+                  </p>
+                  <p className="mt-1">
+                    <span className="font-medium text-foreground">GPS deste aparelho:</span>{" "}
+                    captura a posição do celular/PC que está cadastrando. Nas batidas, cada colaborador usa o GPS do próprio aparelho.
+                  </p>
+                </div>
+
+                {capturedLocation && (
+                  <div className="rounded-xl border border-primary/20 bg-primary/5 p-3.5 text-sm">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <Navigation className="h-4 w-4 text-primary" />
+                      <span className="font-medium text-foreground">
+                        {locationAddress || capturedLocation.label || locationName || "Posição capturada"}
+                      </span>
+                      <Badge variant="outline" className="rounded-lg">
+                        {formatCoordinate(capturedLocation.latitude)}, {formatCoordinate(capturedLocation.longitude)}
+                      </Badge>
+                    </div>
+                    {capturedLocation.accuracy !== null && (
+                      <p className="mt-1.5 text-xs text-muted-foreground">
+                        Precisão aproximada: {formatMeters(capturedLocation.accuracy)}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-3">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex gap-2">
+                    <Button
+                      type="button"
+                      variant={locationListView === "active" ? "default" : "outline"}
+                      size="sm"
+                      className="rounded-lg"
+                      onClick={() => setLocationListView("active")}
+                    >
+                      Ativos ({activeLocations.length})
+                    </Button>
+                    <Button
+                      type="button"
+                      variant={locationListView === "inactive" ? "default" : "outline"}
+                      size="sm"
+                      className="rounded-lg"
+                      onClick={() => setLocationListView("inactive")}
+                    >
+                      Inativos ({inactiveLocations.length})
+                    </Button>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {locationListView === "active"
+                      ? "Locais usados para validar novas batidas."
+                      : "Locais removidos ficam só no histórico."}
+                  </p>
+                </div>
+
+                <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                  {locations.length === 0 ? (
+                    <div className="flex min-h-[140px] flex-col items-center justify-center rounded-xl border border-dashed border-border bg-muted/20 px-4 py-8 text-center md:col-span-2 xl:col-span-3">
+                      <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                        <MapPin className="h-5 w-5" />
+                      </div>
+                      <p className="text-sm font-semibold text-foreground">Nenhum local cadastrado</p>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Cadastre a sede ou unidades para liberar batidas por GPS.
+                      </p>
+                    </div>
+                  ) : visibleLocations.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-border bg-muted/20 p-6 text-center text-sm text-muted-foreground md:col-span-2 xl:col-span-3">
+                      {locationListView === "active" ? "Nenhum local ativo." : "Nenhum local inativo."}
+                    </div>
+                  ) : (
+                    visibleLocations.map((location) => (
+                      <div key={location.id} className="rounded-xl border border-border/70 bg-card p-3.5 shadow-sm">
+                        {editingLocation?.id === location.id ? (
+                          <div className="space-y-3">
+                            <div className="space-y-1">
+                              <Label className="text-xs text-muted-foreground">Nome</Label>
+                              <Input
+                                className="rounded-lg"
+                                value={editingLocation.name}
+                                onChange={(event) => setEditingLocation((current) =>
+                                  current ? { ...current, name: event.target.value } : current,
+                                )}
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <Label className="text-xs text-muted-foreground">Endereço</Label>
+                              <Input
+                                className="rounded-lg"
+                                value={editingLocation.address}
+                                onChange={(event) => setEditingLocation((current) =>
+                                  current ? { ...current, address: event.target.value } : current,
+                                )}
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <Label className="text-xs text-muted-foreground">Raio (metros)</Label>
+                              <Input
+                                className="rounded-lg"
+                                type="number"
+                                min={25}
+                                max={5000}
+                                value={editingLocation.radiusMeters}
+                                onChange={(event) => setEditingLocation((current) =>
+                                  current ? { ...current, radiusMeters: Number(event.target.value || 200) } : current,
+                                )}
+                              />
+                            </div>
+                            <div className="flex justify-end gap-2">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="h-8 gap-2 rounded-lg"
+                                disabled={updateLocationMutation.isPending}
+                                onClick={() => setEditingLocation(null)}
+                              >
+                                <X className="h-3.5 w-3.5" />
+                                Cancelar
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                className="h-8 gap-2 rounded-lg"
+                                disabled={updateLocationMutation.isPending}
+                                onClick={() => editingLocation && updateLocationMutation.mutate(editingLocation)}
+                              >
+                                <Save className="h-3.5 w-3.5" />
+                                Salvar
+                              </Button>
+                            </div>
+                          </div>
+                        ) : (
+                          <>
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="flex min-w-0 items-center gap-2.5">
+                                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                                  <MapPin className="h-4 w-4" />
+                                </div>
+                                <div className="min-w-0">
+                                  <p className="truncate text-sm font-medium">{location.name}</p>
+                                  <p className="mt-0.5 text-xs text-muted-foreground">
+                                    Raio {formatMeters(location.radiusMeters)}
+                                  </p>
+                                </div>
+                              </div>
+                              {location.active !== false ? (
+                                <Badge variant="outline" className="rounded-lg border-emerald-200 bg-emerald-50 text-emerald-700">
+                                  <ShieldCheck className="mr-1 h-3 w-3" />
+                                  Ativo
+                                </Badge>
+                              ) : (
+                                <Badge variant="outline" className="rounded-lg">Inativo</Badge>
+                              )}
+                            </div>
+                            {location.address && (
+                              <p className="mt-3 line-clamp-2 text-xs text-muted-foreground">
+                                {location.address}
+                              </p>
+                            )}
+                            <p className="mt-2 text-[11px] text-muted-foreground">
+                              {formatCoordinate(location.latitude)}, {formatCoordinate(location.longitude)}
+                            </p>
+                            <div className="mt-3 flex flex-wrap justify-end gap-2">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="h-8 gap-2 rounded-lg"
+                                disabled={updateLocationMutation.isPending || updateLocationStatusMutation.isPending}
+                                onClick={() => startEditingLocation(location)}
+                              >
+                                Editar
+                              </Button>
+                              {location.active !== false ? (
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  className="h-8 gap-2 rounded-lg text-red-600 hover:text-red-700"
+                                  disabled={updateLocationStatusMutation.isPending}
+                                  onClick={() => updateLocationStatusMutation.mutate({ id: location.id, active: false })}
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                  Remover
+                                </Button>
+                              ) : (
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  className="h-8 gap-2 rounded-lg"
+                                  disabled={updateLocationStatusMutation.isPending}
+                                  onClick={() => updateLocationStatusMutation.mutate({ id: location.id, active: true })}
+                                >
+                                  <RotateCcw className="h-3.5 w-3.5" />
+                                  Reativar
+                                </Button>
+                              )}
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </section>
+      )}
     </div>
   );
 }

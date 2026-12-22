@@ -69,6 +69,15 @@ const privacySections: LegalSection[] = [
     ],
   },
   {
+    title: "Cookies, Cadu e segurança do chat",
+    items: [
+      "Usamos cookies e armazenamento local para preferências essenciais, consentimento e continuidade do chat do Cadu.",
+      "As conversas com o Cadu podem ser salvas com identificador de sessão, página visitada, data/hora, endereço IP e user-agent do navegador.",
+      "Esses registros servem para suporte, melhoria do atendimento, segurança e prevenção de abuso (incluindo linguagem ofensiva ou uso indevido).",
+      "Ao aceitar o aviso de cookies, você autoriza esse tratamento conforme esta política. Você pode solicitar exclusão pelo suporte oficial.",
+    ],
+  },
+  {
     title: "Segurança e direitos",
     items: [
       "Aplicamos controles de autenticação, permissões, segregação por organização e trilhas de auditoria.",

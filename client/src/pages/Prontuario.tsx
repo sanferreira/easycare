@@ -9,7 +9,6 @@ import { useConfirmDialog } from "@/hooks/use-confirm-dialog";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -25,7 +24,8 @@ import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import {
   Plus, FileText, Stethoscope, Heart, Users2,
-  Activity, Thermometer, Wind, Smile, Lock, Eye, EyeOff, Globe, Trash2, Pencil, Pill, AlertTriangle, Check, ChevronsUpDown, Printer, MapPin, Link2, MessageCircle
+  Activity, Thermometer, Wind, Smile, Lock, Eye, EyeOff, Globe, Trash2, Pencil, Pill, AlertTriangle, Check, ChevronsUpDown, Printer, MapPin, Link2, MessageCircle,
+  Phone, Mail, type LucideIcon,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import type { MedicalRecord, Comorbidity, FamilyMember, Medication, MedicationAdministration, Occurrence } from "@shared/schema";
@@ -100,10 +100,62 @@ const SEVERITY_MAP = {
 
 const TYPE_MAP = {
   evolution: { label: "Evolução Diária", color: "#1F6FEB" },
-  note: { label: "Anotação", color: "#8B5CF6" },
+  note: { label: "Anotação", color: "#64748B" },
   anamnese: { label: "Anamnese", color: "#22D3EE" },
   prescription: { label: "Prescrição", color: "#22C55E" },
 };
+
+function ProntuarioEmpty({
+  icon: Icon,
+  title,
+  text,
+  action,
+}: {
+  icon: LucideIcon;
+  title: string;
+  text: string;
+  action?: React.ReactNode;
+}) {
+  return (
+    <div className="flex min-h-[200px] flex-col items-center justify-center px-4 py-12 text-center">
+      <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
+        <Icon className="h-5 w-5" />
+      </div>
+      <p className="mt-3 text-sm font-semibold text-foreground">{title}</p>
+      <p className="mt-1 max-w-sm text-xs leading-5 text-muted-foreground">{text}</p>
+      {action ? <div className="mt-4">{action}</div> : null}
+    </div>
+  );
+}
+
+function TabPanelHeader({
+  title,
+  subtitle,
+  count,
+  actions,
+}: {
+  title: string;
+  subtitle: string;
+  count?: number;
+  actions?: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-3 border-b border-border/70 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:px-4">
+      <div className="min-w-0">
+        <div className="flex items-center gap-2">
+          <h2 className="truncate text-sm font-semibold text-foreground">{title}</h2>
+          {typeof count === "number" ? (
+            <Badge variant="secondary" className="h-5 rounded-md px-1.5 text-[10px]">
+              {count}
+            </Badge>
+          ) : null}
+        </div>
+        <p className="text-[11px] text-muted-foreground">{subtitle}</p>
+      </div>
+      {actions ? <div className="flex flex-wrap items-center gap-1.5">{actions}</div> : null}
+    </div>
+  );
+}
 
 const MEDICATION_STATUS_LABELS: Record<string, string> = {
   active: "Ativo",
@@ -984,20 +1036,36 @@ export default function Prontuario() {
   };
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <h1 className="text-2xl sm:text-3xl font-bold text-foreground" style={{ fontFamily: "var(--font-display)" }}>
-          Prontuário
-        </h1>
-        <p className="text-muted-foreground mt-1">Histórico médico, evolução diária e informações clínicas dos pacientes</p>
+    <div className="space-y-6 pb-8">
+      <div className="relative overflow-hidden rounded-3xl border border-border/50 bg-gradient-to-br from-card via-card to-muted/30 px-5 py-5 sm:px-6 sm:py-6">
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,hsl(var(--primary)/0.08),transparent_55%)]" />
+        <div className="relative space-y-1.5">
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-border/60 bg-background/70 px-2.5 py-1 text-[11px] font-medium text-muted-foreground backdrop-blur">
+            <Stethoscope className="h-3 w-3" />
+            Assistência clínica
+          </div>
+          <h1
+            className="text-3xl font-semibold tracking-tight text-foreground"
+            style={{ fontFamily: "var(--font-display)" }}
+          >
+            Prontuário
+          </h1>
+          <p className="max-w-xl text-sm text-muted-foreground">
+            Histórico médico, evolução diária e informações clínicas dos pacientes.
+          </p>
+        </div>
       </div>
 
-      {/* Resident selector */}
-      <Card className="shadow-sm">
-        <CardContent className="p-4">
-          <div className="grid gap-3 sm:grid-cols-[100px,1fr] sm:items-start">
-            <p className="text-sm font-medium text-muted-foreground pt-2">Paciente:</p>
+      <div className="overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm">
+        <div className="flex items-center justify-between gap-3 border-b border-border/70 px-4 py-2.5">
+          <p className="text-sm font-semibold text-foreground">Paciente</p>
+          <p className="text-[11px] text-muted-foreground">
+            {residentsLoading
+              ? "Carregando..."
+              : `${residents.length} ativo${residents.length === 1 ? "" : "s"}`}
+          </p>
+        </div>
+        <div className="space-y-3 p-3 sm:p-4">
             <div className="space-y-3">
               <Popover open={residentSelectorOpen} onOpenChange={setResidentSelectorOpen}>
                 <PopoverTrigger asChild>
@@ -1005,7 +1073,7 @@ export default function Prontuario() {
                     variant="outline"
                     role="combobox"
                     aria-expanded={residentSelectorOpen}
-                    className="w-full h-auto justify-between px-3 py-2"
+                    className="h-auto w-full justify-between rounded-xl px-3 py-2.5"
                     data-testid="resident-selector-combobox"
                     disabled={residentsLoading || residents.length === 0}
                   >
@@ -1076,9 +1144,9 @@ export default function Prontuario() {
                               />
                               <ProntuarioResidentAvatar resident={item} size="xs" />
                               <div className="flex min-w-0 flex-col">
-                              <span className="truncate font-medium">{item.name}</span>
-                              <span className="text-xs text-muted-foreground">{getResidentSelectorSubtitle(item)}</span>
-                            </div>
+                                <span className="truncate font-medium">{item.name}</span>
+                                <span className="text-xs text-muted-foreground">{getResidentSelectorSubtitle(item)}</span>
+                              </div>
                           </CommandItem>
                         ))}
                       </CommandGroup>
@@ -1086,144 +1154,141 @@ export default function Prontuario() {
                   </Command>
                 </PopoverContent>
               </Popover>
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="text-xs text-muted-foreground">
-                  {residentsLoading
-                    ? "Carregando pacientes..."
-                    : `${residents.length} paciente${residents.length === 1 ? "" : "s"} ativo${residents.length === 1 ? "" : "s"}`}
-                </p>
-                {recentResidents.length > 0 && (
-                  <>
-                    <span className="text-xs text-muted-foreground">|</span>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-xs text-muted-foreground">Recentes:</span>
-                      {recentResidents.map((item: any) => (
-                        <Button
-                          key={`quick-${item.id}`}
-                          size="sm"
-                          variant={selectedResident === item.id ? "default" : "outline"}
-                          className="h-7 px-2 text-xs"
-                          onClick={() => setSelectedResident(item.id)}
-                          data-testid={`resident-selector-quick-${item.id}`}
-                        >
-                          {item.name}
-                        </Button>
-                      ))}
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="h-7 px-2 text-xs text-muted-foreground"
-                        onClick={() => {
-                          setRecentResidentIds([]);
-                          saveRecentResidentIds([]);
-                        }}
-                        data-testid="resident-selector-clear-recents"
-                      >
-                        Limpar
-                      </Button>
-                    </div>
-                  </>
-                )}
-              </div>
+              {recentResidents.length > 0 ? (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-xs text-muted-foreground">Recentes:</span>
+                  {recentResidents.map((item: any) => (
+                    <Button
+                      key={`quick-${item.id}`}
+                      size="sm"
+                      variant={selectedResident === item.id ? "default" : "outline"}
+                      className="h-7 rounded-lg px-2 text-xs"
+                      onClick={() => setSelectedResident(item.id)}
+                      data-testid={`resident-selector-quick-${item.id}`}
+                    >
+                      {item.name}
+                    </Button>
+                  ))}
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-7 px-2 text-xs text-muted-foreground"
+                    onClick={() => {
+                      setRecentResidentIds([]);
+                      saveRecentResidentIds([]);
+                    }}
+                    data-testid="resident-selector-clear-recents"
+                  >
+                    Limpar
+                  </Button>
+                </div>
+              ) : null}
             </div>
-          </div>
-        </CardContent>
-      </Card>
+        </div>
+      </div>
 
       {!selectedResident ? (
-        <div className="flex flex-col items-center justify-center py-24 text-center">
-          <FileText className="h-14 w-14 text-muted-foreground/30 mb-4" />
-          <p className="text-xl font-semibold text-muted-foreground">Selecione um paciente</p>
-          <p className="text-sm text-muted-foreground/60 mt-1">para visualizar o prontuário</p>
+        <div className="overflow-hidden rounded-2xl border border-dashed border-border/70 bg-muted/10">
+          <ProntuarioEmpty
+            icon={FileText}
+            title="Selecione um paciente"
+            text="Escolha um paciente acima para abrir evolução, diagnósticos, medicações e familiares."
+          />
         </div>
       ) : (
         <>
-          {/* Resident info bar */}
           {resident && (
-            <div className="flex flex-wrap items-center gap-3 p-3 sm:p-4 rounded-2xl border border-border bg-card shadow-sm">
-              <ProntuarioResidentAvatar resident={resident} size="lg" />
-              <div className="flex-1 min-w-0">
-                <p className="font-bold text-foreground text-lg">{resident.name}</p>
-                <div className="flex flex-wrap gap-3 mt-0.5">
-                  {residentAge !== null && (
-                    <span className="text-xs text-muted-foreground">
-                      {residentAge} anos
-                    </span>
-                  )}
-                  {resident.roomNumber && <span className="text-xs text-muted-foreground">Quarto {resident.roomNumber}</span>}
-                  {resident.bloodType && <Badge variant="outline" className="text-xs">{resident.bloodType}</Badge>}
-                  {resident.mobilityStatus && <Badge variant="secondary" className="text-xs capitalize">{resident.mobilityStatus}</Badge>}
-                  {resident.cognitiveStatus && <Badge variant="secondary" className="text-xs capitalize">{resident.cognitiveStatus}</Badge>}
-                  {(resident as any).careType === "home_care" || (resident as any).address ? (
-                    <span className="inline-flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
-                      <MapPin className="h-3 w-3 shrink-0" />
-                      <span className="truncate">
-                        {(resident as any).address
-                          ? [(resident as any).address, (resident as any).addressNumber, (resident as any).city].filter(Boolean).join(", ")
-                          : "Home Care"}
+            <div className="relative overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm">
+              <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,hsl(var(--primary)/0.06),transparent_50%)]" />
+              <div className="relative flex flex-wrap items-center gap-3 px-3 py-3 sm:px-4 sm:py-3.5">
+                <ProntuarioResidentAvatar resident={resident} size="lg" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-lg font-semibold tracking-tight text-foreground" style={{ fontFamily: "var(--font-display)" }}>
+                    {resident.name}
+                  </p>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {residentAge !== null && (
+                      <Badge variant="secondary" className="h-5 rounded-md px-1.5 text-[10px] font-normal">
+                        {residentAge} anos
+                      </Badge>
+                    )}
+                    {resident.roomNumber ? (
+                      <Badge variant="outline" className="h-5 rounded-md px-1.5 text-[10px] font-normal">
+                        Quarto {resident.roomNumber}
+                      </Badge>
+                    ) : null}
+                    {resident.bloodType ? (
+                      <Badge variant="outline" className="h-5 rounded-md px-1.5 text-[10px] font-normal">
+                        {resident.bloodType}
+                      </Badge>
+                    ) : null}
+                    {resident.mobilityStatus ? (
+                      <Badge variant="secondary" className="h-5 rounded-md px-1.5 text-[10px] font-normal capitalize">
+                        {resident.mobilityStatus}
+                      </Badge>
+                    ) : null}
+                    {resident.cognitiveStatus ? (
+                      <Badge variant="secondary" className="h-5 rounded-md px-1.5 text-[10px] font-normal capitalize">
+                        {resident.cognitiveStatus}
+                      </Badge>
+                    ) : null}
+                    {(resident as any).careType === "home_care" || (resident as any).address ? (
+                      <span className="inline-flex min-w-0 items-center gap-1 text-[11px] text-muted-foreground">
+                        <MapPin className="h-3 w-3 shrink-0" />
+                        <span className="truncate">
+                          {(resident as any).address
+                            ? [(resident as any).address, (resident as any).addressNumber, (resident as any).city].filter(Boolean).join(", ")
+                            : "Home Care"}
+                        </span>
                       </span>
-                    </span>
-                  ) : null}
+                    ) : null}
+                  </div>
                 </div>
+                {resident.allergies && resident.allergies !== "Nenhuma" && resident.allergies !== "Nenhuma conhecida" && (
+                  <div className="flex w-full items-center gap-2 break-words rounded-xl border border-rose-200/80 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 sm:w-auto">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                    Alergia: {resident.allergies}
+                  </div>
+                )}
               </div>
-              {resident.allergies && resident.allergies !== "Nenhuma" && resident.allergies !== "Nenhuma conhecida" && (
-                <div className="flex w-full sm:w-auto items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium break-words"
-                  style={{ background: "rgba(239,68,68,0.08)", color: "#EF4444", border: "1px solid rgba(239,68,68,0.2)" }}>
-                  ⚠️ Alergia: {resident.allergies}
-                </div>
-              )}
             </div>
           )}
 
           {!canViewProntuario ? (
-            <div className="rounded-lg border border-dashed border-muted-foreground/40 p-6 text-sm text-muted-foreground">
-              Sem permissão para visualizar o prontuario.
+            <div className="rounded-xl border border-dashed border-muted-foreground/40 p-6 text-sm text-muted-foreground">
+              Sem permissão para visualizar o prontuário.
             </div>
           ) : (
-          <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as ProntuarioTab)}>
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-              <TabsList className="w-full sm:w-auto h-auto min-h-10">
-                <TabsTrigger value="evolution" data-testid="tab-evolution">
-                  <Activity className="h-3.5 w-3.5 mr-1.5" />Evolução
-                </TabsTrigger>
-                <TabsTrigger value="diagnoses" data-testid="tab-diagnoses">
-                  <Stethoscope className="h-3.5 w-3.5 mr-1.5" />Diagnósticos
-                </TabsTrigger>
-                <TabsTrigger value="medications" data-testid="tab-medications">
-                  <Pill className="h-3.5 w-3.5 mr-1.5" />Medicações
-                </TabsTrigger>
-                <TabsTrigger value="occurrences" data-testid="tab-occurrences">
-                  <AlertTriangle className="h-3.5 w-3.5 mr-1.5" />Ocorrências
-                </TabsTrigger>
-                <TabsTrigger value="family" data-testid="tab-family">
-                  <Users2 className="h-3.5 w-3.5 mr-1.5" />Familiares
-                </TabsTrigger>
-              </TabsList>
+          <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as ProntuarioTab)} className="space-y-4">
+            <TabsList className="grid h-auto w-full grid-cols-2 gap-1 rounded-2xl bg-muted/50 p-1 sm:grid-cols-5">
+              <TabsTrigger value="evolution" className="h-9 gap-1.5 rounded-xl text-xs sm:text-sm" data-testid="tab-evolution">
+                <Activity className="h-3.5 w-3.5" />
+                <span className="truncate">Evolução</span>
+                <span className="rounded-md bg-background/40 px-1.5 text-[10px]">{records.length}</span>
+              </TabsTrigger>
+              <TabsTrigger value="diagnoses" className="h-9 gap-1.5 rounded-xl text-xs sm:text-sm" data-testid="tab-diagnoses">
+                <Stethoscope className="h-3.5 w-3.5" />
+                <span className="truncate">Diagnósticos</span>
+                <span className="rounded-md bg-background/40 px-1.5 text-[10px]">{comorbidities.length}</span>
+              </TabsTrigger>
+              <TabsTrigger value="medications" className="h-9 gap-1.5 rounded-xl text-xs sm:text-sm" data-testid="tab-medications">
+                <Pill className="h-3.5 w-3.5" />
+                <span className="truncate">Medicações</span>
+                <span className="rounded-md bg-background/40 px-1.5 text-[10px]">{medications.length}</span>
+              </TabsTrigger>
+              <TabsTrigger value="occurrences" className="h-9 gap-1.5 rounded-xl text-xs sm:text-sm" data-testid="tab-occurrences">
+                <AlertTriangle className="h-3.5 w-3.5" />
+                <span className="truncate">Ocorrências</span>
+                <span className="rounded-md bg-background/40 px-1.5 text-[10px]">{occurrences.length}</span>
+              </TabsTrigger>
+              <TabsTrigger value="family" className="h-9 gap-1.5 rounded-xl text-xs sm:text-sm col-span-2 sm:col-span-1" data-testid="tab-family">
+                <Users2 className="h-3.5 w-3.5" />
+                <span className="truncate">Familiares</span>
+                <span className="rounded-md bg-background/40 px-1.5 text-[10px]">{family.length}</span>
+              </TabsTrigger>
+            </TabsList>
 
-              <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="w-full sm:w-auto gap-2"
-                  onClick={printEvolutionReport}
-                  disabled={!resident}
-                  data-testid="button-print-evolution-report"
-                >
-                  <Printer className="h-4 w-4" />
-                  Relatório
-                </Button>
-                {/* Nueva evolución */}
-                <Dialog open={evolutionOpen} onOpenChange={setEvolutionOpen}>
-                  <DialogTrigger asChild>
-                    <Button
-                      size="sm"
-                      className="w-full sm:w-auto gap-2 btn-glow"
-                      data-testid="button-add-evolution"
-                      disabled={!canEditProntuario}
-                    >
-                      <Plus className="h-4 w-4" />Nova Evolução
-                    </Button>
-                  </DialogTrigger>
+            <Dialog open={evolutionOpen} onOpenChange={setEvolutionOpen}>
                   <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
                     <DialogHeader>
                       <DialogTitle>Registrar Evolução / Anotação</DialogTitle>
@@ -1384,8 +1449,8 @@ export default function Prontuario() {
                             <Select onValueChange={field.onChange} defaultValue={field.value}>
                               <FormControl><SelectTrigger data-testid="select-visibility"><SelectValue /></SelectTrigger></FormControl>
                               <SelectContent>
-                                <SelectItem value="internal">🔒 Interno (apenas equipe)</SelectItem>
-                                <SelectItem value="shared">👁 Compartilhar com familiar</SelectItem>
+                                <SelectItem value="internal">Interno (apenas equipe)</SelectItem>
+                                <SelectItem value="shared">Compartilhar com familiar</SelectItem>
                               </SelectContent>
                             </Select>
                           </FormItem>
@@ -1400,238 +1465,301 @@ export default function Prontuario() {
                       </form>
                     </Form>
                   </DialogContent>
-                </Dialog>
-              </div>
-            </div>
+            </Dialog>
 
             {/* EVOLUTION TAB */}
-            <TabsContent value="evolution" className="space-y-3 mt-4">
-              {records.length === 0 ? (
-                <div className="text-center py-16">
-                  <FileText className="h-12 w-12 text-muted-foreground/30 mx-auto mb-3" />
-                  <p className="text-muted-foreground">Nenhum registro no prontuário.</p>
-                  <p className="text-sm text-muted-foreground/60">Clique em "Nova Evolução" para adicionar.</p>
-                </div>
-              ) : (
-                records.map((record: any) => {
-                  const typeInfo = TYPE_MAP[record.type as keyof typeof TYPE_MAP] ?? { label: record.type, color: "#888" };
-                  const dailyChecklist = parseDailyChecklist(record.dailyChecklist);
-                  const completedChecklistItems = DAILY_CHECKLIST_OPTIONS.filter((option) => dailyChecklist[option.key]);
-                  const professionalName = record.staffName
-                    ?? activeStaffMembers.find((member: any) => member.id === record.staffId)?.name;
-                  return (
-                    <div key={record.id} className="bg-card rounded-2xl border border-border/60 shadow-sm p-5" data-testid={`record-${record.id}`}>
-                      <div className="flex flex-wrap items-start justify-between gap-3 mb-3">
-                        <div className="flex items-center gap-3 flex-1 min-w-0">
-                          <div className="h-9 w-9 rounded-xl flex items-center justify-center shrink-0"
-                            style={{ background: `${typeInfo.color}18` }}>
-                            <Activity className="h-4 w-4" style={{ color: typeInfo.color }} />
-                          </div>
-                          <div>
-                            <div className="flex items-center gap-2">
-                              <Badge className="text-xs" style={{ background: `${typeInfo.color}20`, color: typeInfo.color, border: `1px solid ${typeInfo.color}30` }}>
-                                {typeInfo.label}
-                              </Badge>
-                              {record.visibility === "shared"
-                                ? <span className="text-xs text-green-600 flex items-center gap-1"><Eye className="h-3 w-3" />Compartilhado</span>
-                                : <span className="text-xs text-muted-foreground flex items-center gap-1"><Lock className="h-3 w-3" />Interno</span>
-                              }
+            <TabsContent value="evolution" className="mt-0">
+              <div className="overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm">
+                <TabPanelHeader
+                  title="Evolução clínica"
+                  subtitle="Registros diários, anotações e sinais vitais"
+                  count={records.length}
+                  actions={
+                    <>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-8 gap-1.5 rounded-lg"
+                        onClick={printEvolutionReport}
+                        disabled={!resident}
+                        data-testid="button-print-evolution-report"
+                      >
+                        <Printer className="h-3.5 w-3.5" />
+                        Relatório
+                      </Button>
+                      <Button
+                        size="sm"
+                        className="h-8 gap-1.5 rounded-lg"
+                        data-testid="button-add-evolution"
+                        disabled={!canEditProntuario}
+                        onClick={() => setEvolutionOpen(true)}
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        Nova
+                      </Button>
+                    </>
+                  }
+                />
+                {records.length === 0 ? (
+                  <ProntuarioEmpty
+                    icon={FileText}
+                    title="Nenhum registro no prontuário"
+                    text='Clique em "Nova" para adicionar a primeira evolução.'
+                  />
+                ) : (
+                  <div className="divide-y divide-border/50">
+                    {records.map((record: any) => {
+                      const typeInfo = TYPE_MAP[record.type as keyof typeof TYPE_MAP] ?? { label: record.type, color: "#888" };
+                      const dailyChecklist = parseDailyChecklist(record.dailyChecklist);
+                      const completedChecklistItems = DAILY_CHECKLIST_OPTIONS.filter((option) => dailyChecklist[option.key]);
+                      const professionalName = record.staffName
+                        ?? activeStaffMembers.find((member: any) => member.id === record.staffId)?.name;
+                      return (
+                        <div key={record.id} className="px-3 py-3.5 transition-colors hover:bg-muted/20 sm:px-4" data-testid={`record-${record.id}`}>
+                          <div className="flex items-start gap-3">
+                            <div
+                              className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
+                              style={{ background: `${typeInfo.color}16` }}
+                            >
+                              <Activity className="h-3.5 w-3.5" style={{ color: typeInfo.color }} />
                             </div>
-                            <p className="text-xs text-muted-foreground mt-0.5">
-                              {format(new Date(record.date + "T00:00:00"), "dd/MM/yyyy", { locale: ptBR })}
-                              {record.title && ` · ${record.title}`}
-                            </p>
-                            {professionalName && (
-                              <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1">
-                                <Users2 className="h-3 w-3" />
-                                Profissional: {professionalName}
-                              </p>
-                            )}
-                          </div>
-                        </div>
+                            <div className="min-w-0 flex-1 space-y-2">
+                              <div className="flex flex-wrap items-start justify-between gap-2">
+                                <div className="min-w-0 space-y-1">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <Badge
+                                      variant="outline"
+                                      className="h-5 rounded-md px-1.5 text-[10px] font-medium"
+                                      style={{ background: `${typeInfo.color}12`, color: typeInfo.color, borderColor: `${typeInfo.color}30` }}
+                                    >
+                                      {typeInfo.label}
+                                    </Badge>
+                                    {record.visibility === "shared" ? (
+                                      <span className="inline-flex items-center gap-1 text-[11px] text-emerald-600">
+                                        <Eye className="h-3 w-3" />Compartilhado
+                                      </span>
+                                    ) : (
+                                      <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+                                        <Lock className="h-3 w-3" />Interno
+                                      </span>
+                                    )}
+                                  </div>
+                                  <p className="text-[11px] text-muted-foreground">
+                                    {format(new Date(record.date + "T00:00:00"), "dd/MM/yyyy", { locale: ptBR })}
+                                    {record.title ? ` · ${record.title}` : ""}
+                                    {professionalName ? ` · ${professionalName}` : ""}
+                                  </p>
+                                </div>
+                                <button
+                                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+                                  disabled={deleteRecord.isPending}
+                                  onClick={() => {
+                                    confirm({
+                                      title: "Excluir registro",
+                                      description: "Excluir este registro do prontuário? Esta ação não pode ser desfeita.",
+                                      confirmText: "Excluir",
+                                      pendingText: "Excluindo...",
+                                      variant: "destructive",
+                                      onConfirm: () => deleteRecord.mutateAsync(record.id),
+                                    });
+                                  }}
+                                  data-testid={`button-delete-record-${record.id}`}
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
 
-                        {/* Vitals badge row */}
-                        {(record.bloodPressure || record.heartRate || record.temperature || record.oxygenSat || record.glucoseLevel) && (
-                          <div className="flex flex-wrap gap-2">
-                            {record.bloodPressure && (
-                              <span className="flex items-center gap-1 text-xs px-2 py-1 rounded-lg bg-red-50 text-red-700 border border-red-100">
-                                <Heart className="h-3 w-3" />{record.bloodPressure}
-                              </span>
-                            )}
-                            {record.heartRate && (
-                              <span className="flex items-center gap-1 text-xs px-2 py-1 rounded-lg bg-pink-50 text-pink-700 border border-pink-100">
-                                {record.heartRate} bpm
-                              </span>
-                            )}
-                            {record.temperature && (
-                              <span className="flex items-center gap-1 text-xs px-2 py-1 rounded-lg bg-orange-50 text-orange-700 border border-orange-100">
-                                <Thermometer className="h-3 w-3" />{record.temperature}°C
-                              </span>
-                            )}
-                            {record.oxygenSat && (
-                              <span className="flex items-center gap-1 text-xs px-2 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-100">
-                                <Wind className="h-3 w-3" />{record.oxygenSat}%
-                              </span>
-                            )}
-                            {record.glucoseLevel && (
-                              <span className="flex items-center gap-1 text-xs px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-100">
-                                Glicemia {record.glucoseLevel} mg/dL
-                              </span>
-                            )}
-                            {record.mood && (
-                              <span className="flex items-center gap-1 text-xs px-2 py-1 rounded-lg bg-purple-50 text-purple-700 border border-purple-100">
-                                <Smile className="h-3 w-3" />{MOOD_MAP[record.mood] ?? record.mood}
-                              </span>
-                            )}
+                              {(record.bloodPressure || record.heartRate || record.temperature || record.oxygenSat || record.glucoseLevel || record.mood) && (
+                                <div className="flex flex-wrap gap-1.5">
+                                  {record.bloodPressure && (
+                                    <span className="inline-flex items-center gap-1 rounded-md border border-rose-100 bg-rose-50 px-1.5 py-0.5 text-[11px] text-rose-700">
+                                      <Heart className="h-3 w-3" />{record.bloodPressure}
+                                    </span>
+                                  )}
+                                  {record.heartRate && (
+                                    <span className="rounded-md border border-rose-100 bg-rose-50 px-1.5 py-0.5 text-[11px] text-rose-700">
+                                      {record.heartRate} bpm
+                                    </span>
+                                  )}
+                                  {record.temperature && (
+                                    <span className="inline-flex items-center gap-1 rounded-md border border-amber-100 bg-amber-50 px-1.5 py-0.5 text-[11px] text-amber-700">
+                                      <Thermometer className="h-3 w-3" />{record.temperature}°C
+                                    </span>
+                                  )}
+                                  {record.oxygenSat && (
+                                    <span className="inline-flex items-center gap-1 rounded-md border border-sky-100 bg-sky-50 px-1.5 py-0.5 text-[11px] text-sky-700">
+                                      <Wind className="h-3 w-3" />{record.oxygenSat}%
+                                    </span>
+                                  )}
+                                  {record.glucoseLevel && (
+                                    <span className="rounded-md border border-emerald-100 bg-emerald-50 px-1.5 py-0.5 text-[11px] text-emerald-700">
+                                      Glicemia {record.glucoseLevel}
+                                    </span>
+                                  )}
+                                  {record.mood && (
+                                    <span className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/50 px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                                      <Smile className="h-3 w-3" />{MOOD_MAP[record.mood] ?? record.mood}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+
+                              {completedChecklistItems.length > 0 && (
+                                <div className="flex flex-wrap gap-1.5">
+                                  {completedChecklistItems.map((item) => (
+                                    <span key={item.key} className="rounded-md border border-emerald-100 bg-emerald-50 px-1.5 py-0.5 text-[11px] text-emerald-700">
+                                      {item.label}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+
+                              <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">{record.content}</p>
+                            </div>
                           </div>
-                        )}
-                      </div>
-                      {completedChecklistItems.length > 0 && (
-                        <div className="mb-3 flex flex-wrap gap-2">
-                          {completedChecklistItems.map((item) => (
-                            <span key={item.key} className="rounded-lg border border-green-100 bg-green-50 px-2 py-1 text-xs text-green-700">
-                              {item.label}
-                            </span>
-                          ))}
                         </div>
-                      )}
-                      <div className="flex items-start justify-between gap-3">
-                        <p className="text-sm text-foreground leading-relaxed whitespace-pre-wrap flex-1">{record.content}</p>
-                        <button
-                          className="shrink-0 h-7 w-7 flex items-center justify-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
-                          disabled={deleteRecord.isPending}
-                          onClick={() => {
-                            confirm({
-                              title: "Excluir registro",
-                              description: "Excluir este registro do prontuário? Esta ação não pode ser desfeita.",
-                              confirmText: "Excluir",
-                              pendingText: "Excluindo...",
-                              variant: "destructive",
-                              onConfirm: () => deleteRecord.mutateAsync(record.id),
-                            });
-                          }}
-                          data-testid={`button-delete-record-${record.id}`}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })
-              )}
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             </TabsContent>
 
             {/* DIAGNOSES TAB */}
-            <TabsContent value="diagnoses" className="mt-4">
-              <div className="flex justify-start sm:justify-end mb-4">
-                <Dialog open={comorbidityOpen} onOpenChange={setComorbidityOpen}>
-                  <DialogTrigger asChild>
-                    <Button size="sm" className="w-full sm:w-auto gap-2" data-testid="button-add-comorbidity">
-                      <Plus className="h-4 w-4" />Adicionar Diagnóstico
-                    </Button>
-                  </DialogTrigger>
-                  <DialogContent className="max-w-lg">
-                    <DialogHeader>
-                      <DialogTitle>Novo Diagnóstico / Comorbidade</DialogTitle>
-                    </DialogHeader>
-                    <Form {...comorbidityForm}>
-                      <form onSubmit={comorbidityForm.handleSubmit((d) => createComorbidity.mutate(d))} className="space-y-4">
-                        <FormField control={comorbidityForm.control} name="name" render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>Nome do Diagnóstico *</FormLabel>
-                            <FormControl><Input placeholder="Ex: Hipertensão Arterial Sistêmica" {...field} data-testid="input-comorbidity-name" /></FormControl>
-                            <FormMessage />
-                          </FormItem>
-                        )} />
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                          <FormField control={comorbidityForm.control} name="icd10" render={({ field }) => (
-                            <FormItem>
-                              <FormLabel>CID-10</FormLabel>
-                              <FormControl><Input placeholder="Ex: I10" {...field} /></FormControl>
-                            </FormItem>
-                          )} />
-                          <FormField control={comorbidityForm.control} name="severity" render={({ field }) => (
-                            <FormItem>
-                              <FormLabel>Gravidade</FormLabel>
-                              <Select onValueChange={field.onChange} defaultValue={field.value}>
-                                <FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl>
-                                <SelectContent>
-                                  <SelectItem value="mild">Leve</SelectItem>
-                                  <SelectItem value="moderate">Moderada</SelectItem>
-                                  <SelectItem value="severe">Grave</SelectItem>
-                                </SelectContent>
-                              </Select>
-                            </FormItem>
-                          )} />
-                        </div>
-                        <FormField control={comorbidityForm.control} name="diagnosedAt" render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>Data do Diagnóstico</FormLabel>
-                            <FormControl><Input type="date" {...field} /></FormControl>
-                          </FormItem>
-                        )} />
-                        <FormField control={comorbidityForm.control} name="notes" render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>Observações</FormLabel>
-                            <FormControl><Textarea rows={2} {...field} /></FormControl>
-                          </FormItem>
-                        )} />
-                        <div className="flex justify-end gap-2">
-                          <Button type="button" variant="outline" onClick={() => setComorbidityOpen(false)}>Cancelar</Button>
-                          <Button type="submit" disabled={createComorbidity.isPending}>Salvar</Button>
-                        </div>
-                      </form>
-                    </Form>
-                  </DialogContent>
-                </Dialog>
-              </div>
+            <TabsContent value="diagnoses" className="mt-0">
+              <div className="overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm">
+                <TabPanelHeader
+                  title="Diagnósticos"
+                  subtitle="Comorbidades e diagnósticos clínicos"
+                  count={comorbidities.length}
+                  actions={
+                    <Dialog open={comorbidityOpen} onOpenChange={setComorbidityOpen}>
+                      <DialogTrigger asChild>
+                        <Button size="sm" className="h-8 gap-1.5 rounded-lg" data-testid="button-add-comorbidity" disabled={!canEditProntuario}>
+                          <Plus className="h-3.5 w-3.5" />
+                          Adicionar
+                        </Button>
+                      </DialogTrigger>
+                      <DialogContent className="max-w-lg">
+                        <DialogHeader>
+                          <DialogTitle>Novo Diagnóstico / Comorbidade</DialogTitle>
+                        </DialogHeader>
+                        <Form {...comorbidityForm}>
+                          <form onSubmit={comorbidityForm.handleSubmit((d) => createComorbidity.mutate(d))} className="space-y-4">
+                            <FormField control={comorbidityForm.control} name="name" render={({ field }) => (
+                              <FormItem>
+                                <FormLabel>Nome do Diagnóstico *</FormLabel>
+                                <FormControl><Input placeholder="Ex: Hipertensão Arterial Sistêmica" {...field} data-testid="input-comorbidity-name" /></FormControl>
+                                <FormMessage />
+                              </FormItem>
+                            )} />
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                              <FormField control={comorbidityForm.control} name="icd10" render={({ field }) => (
+                                <FormItem>
+                                  <FormLabel>CID-10</FormLabel>
+                                  <FormControl><Input placeholder="Ex: I10" {...field} /></FormControl>
+                                </FormItem>
+                              )} />
+                              <FormField control={comorbidityForm.control} name="severity" render={({ field }) => (
+                                <FormItem>
+                                  <FormLabel>Gravidade</FormLabel>
+                                  <Select onValueChange={field.onChange} defaultValue={field.value}>
+                                    <FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl>
+                                    <SelectContent>
+                                      <SelectItem value="mild">Leve</SelectItem>
+                                      <SelectItem value="moderate">Moderada</SelectItem>
+                                      <SelectItem value="severe">Grave</SelectItem>
+                                    </SelectContent>
+                                  </Select>
+                                </FormItem>
+                              )} />
+                            </div>
+                            <FormField control={comorbidityForm.control} name="diagnosedAt" render={({ field }) => (
+                              <FormItem>
+                                <FormLabel>Data do Diagnóstico</FormLabel>
+                                <FormControl><Input type="date" {...field} /></FormControl>
+                              </FormItem>
+                            )} />
+                            <FormField control={comorbidityForm.control} name="notes" render={({ field }) => (
+                              <FormItem>
+                                <FormLabel>Observações</FormLabel>
+                                <FormControl><Textarea rows={2} {...field} /></FormControl>
+                              </FormItem>
+                            )} />
+                            <div className="flex justify-end gap-2">
+                              <Button type="button" variant="outline" onClick={() => setComorbidityOpen(false)}>Cancelar</Button>
+                              <Button type="submit" disabled={createComorbidity.isPending}>Salvar</Button>
+                            </div>
+                          </form>
+                        </Form>
+                      </DialogContent>
+                    </Dialog>
+                  }
+                />
 
-              {comorbidities.length === 0 ? (
-                <div className="text-center py-12 text-muted-foreground">Nenhum diagnóstico registrado.</div>
-              ) : (
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {comorbidities.map((c: any) => {
-                    const sev = SEVERITY_MAP[c.severity as keyof typeof SEVERITY_MAP] ?? { label: c.severity, color: "#888" };
-                    return (
-                      <div key={c.id} className="bg-card border border-border/60 rounded-2xl p-4 shadow-sm" data-testid={`comorbidity-${c.id}`}>
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex-1 min-w-0">
-                            <p className="font-semibold text-foreground text-sm">{c.name}</p>
-                            {c.icd10 && <p className="text-xs text-muted-foreground mt-0.5">CID-10: {c.icd10}</p>}
-                            {c.diagnosedAt && <p className="text-xs text-muted-foreground">Diagnóstico: {format(new Date(c.diagnosedAt + "T00:00:00"), "dd/MM/yyyy", { locale: ptBR })}</p>}
-                            {c.notes && <p className="text-xs text-muted-foreground mt-1">{c.notes}</p>}
+                {comorbidities.length === 0 ? (
+                  <ProntuarioEmpty
+                    icon={Stethoscope}
+                    title="Nenhum diagnóstico registrado"
+                    text="Adicione comorbidades e diagnósticos clínicos do paciente."
+                  />
+                ) : (
+                  <div className="divide-y divide-border/50">
+                    {comorbidities.map((c: any) => {
+                      const sev = SEVERITY_MAP[c.severity as keyof typeof SEVERITY_MAP] ?? { label: c.severity, color: "#888" };
+                      return (
+                        <div key={c.id} className="flex items-start gap-3 px-3 py-3 transition-colors hover:bg-muted/20 sm:px-4" data-testid={`comorbidity-${c.id}`}>
+                          <div
+                            className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
+                            style={{ background: `${sev.color}16` }}
+                          >
+                            <Stethoscope className="h-3.5 w-3.5" style={{ color: sev.color }} />
                           </div>
-                          <div className="flex items-center gap-1 shrink-0">
-                            <Badge className="text-xs" style={{ background: `${sev.color}18`, color: sev.color, border: `1px solid ${sev.color}30` }}>
-                              {sev.label}
-                            </Badge>
-                            <button
-                              className="h-7 w-7 flex items-center justify-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
-                              disabled={deleteComorbidity.isPending}
-                              onClick={() => {
-                                confirm({
-                                  title: "Excluir diagnóstico",
-                                  description: `Excluir diagnóstico "${c.name}"?`,
-                                  confirmText: "Excluir",
-                                  pendingText: "Excluindo...",
-                                  variant: "destructive",
-                                  onConfirm: () => deleteComorbidity.mutateAsync(c.id),
-                                });
-                              }}
-                              data-testid={`button-delete-comorbidity-${c.id}`}
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <p className="text-sm font-medium text-foreground">{c.name}</p>
+                              <Badge
+                                variant="outline"
+                                className="h-5 rounded-md px-1.5 text-[10px]"
+                                style={{ background: `${sev.color}12`, color: sev.color, borderColor: `${sev.color}30` }}
+                              >
+                                {sev.label}
+                              </Badge>
+                            </div>
+                            <p className="mt-0.5 text-[11px] text-muted-foreground">
+                              {[
+                                c.icd10 ? `CID-10 ${c.icd10}` : null,
+                                c.diagnosedAt ? format(new Date(c.diagnosedAt + "T00:00:00"), "dd/MM/yyyy", { locale: ptBR }) : null,
+                              ].filter(Boolean).join(" · ") || "Sem detalhes adicionais"}
+                            </p>
+                            {c.notes ? <p className="mt-1 text-xs text-muted-foreground">{c.notes}</p> : null}
                           </div>
+                          <button
+                            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+                            disabled={deleteComorbidity.isPending}
+                            onClick={() => {
+                              confirm({
+                                title: "Excluir diagnóstico",
+                                description: `Excluir diagnóstico "${c.name}"?`,
+                                confirmText: "Excluir",
+                                pendingText: "Excluindo...",
+                                variant: "destructive",
+                                onConfirm: () => deleteComorbidity.mutateAsync(c.id),
+                              });
+                            }}
+                            data-testid={`button-delete-comorbidity-${c.id}`}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
                         </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             </TabsContent>
 
-            <TabsContent value="medications" className="mt-4">
+            <TabsContent value="medications" className="mt-0">
               <ResidentMedicationSection
                 residentId={selectedResident}
                 canEdit={canEditProntuario}
@@ -1641,7 +1769,7 @@ export default function Prontuario() {
               />
             </TabsContent>
 
-            <TabsContent value="occurrences" className="mt-4">
+            <TabsContent value="occurrences" className="mt-0">
               <ResidentOccurrenceSection
                 residentId={selectedResident}
                 canEdit={canEditProntuario}
@@ -1649,15 +1777,21 @@ export default function Prontuario() {
             </TabsContent>
 
             {/* FAMILY TAB */}
-            <TabsContent value="family" className="mt-4">
-              <div className="flex justify-start sm:justify-end mb-4">
+            <TabsContent value="family" className="mt-0">
+              <div className="overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm">
+                <TabPanelHeader
+                  title="Familiares"
+                  subtitle="Contatos, responsáveis e acesso ao portal"
+                  count={family.length}
+                  actions={
                 <Dialog open={familyOpen} onOpenChange={(open) => {
                   setFamilyOpen(open);
                   if (!open) { setEditingFamily(null); setShowPortalPassword(false); familyForm.reset({ isPrimary: false, name: "", relationship: "", phone: "", portalAccess: false, portalUsername: "", portalPassword: "" }); }
                 }}>
                   <DialogTrigger asChild>
-                    <Button size="sm" className="w-full sm:w-auto gap-2" data-testid="button-add-family">
-                      <Plus className="h-4 w-4" />Adicionar Familiar
+                    <Button size="sm" className="h-8 gap-1.5 rounded-lg" data-testid="button-add-family" disabled={!canEditProntuario}>
+                      <Plus className="h-3.5 w-3.5" />
+                      Adicionar
                     </Button>
                   </DialogTrigger>
                   <DialogContent className="max-w-lg">
@@ -1823,105 +1957,133 @@ export default function Prontuario() {
                     </Form>
                   </DialogContent>
                 </Dialog>
-              </div>
+                  }
+                />
 
-              {family.length === 0 ? (
-                <div className="text-center py-12 text-muted-foreground">Nenhum familiar cadastrado.</div>
-              ) : (
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {family.map((f: any) => (
-                    <div key={f.id} className="bg-card border border-border/60 rounded-2xl p-4 shadow-sm" data-testid={`family-${f.id}`}>
-                      <div className="flex items-center gap-3 mb-2">
-                        <div className="h-9 w-9 rounded-full flex items-center justify-center text-sm font-bold text-white shrink-0"
-                          style={{ background: f.isPrimary ? "linear-gradient(135deg, #1F6FEB, #22D3EE)" : "#94A3B8" }}>
-                          {f.name.charAt(0)}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2">
-                            <p className="font-semibold text-foreground text-sm truncate">{f.name}</p>
-                            {f.isPrimary && <Badge className="text-xs" variant="default">Principal</Badge>}
+                {family.length === 0 ? (
+                  <ProntuarioEmpty
+                    icon={Users2}
+                    title="Nenhum familiar cadastrado"
+                    text="Cadastre contatos e responsáveis pelo paciente."
+                  />
+                ) : (
+                  <div className="divide-y divide-border/50">
+                    {family.map((f: any) => (
+                      <div key={f.id} className="px-3 py-3 transition-colors hover:bg-muted/20 sm:px-4" data-testid={`family-${f.id}`}>
+                        <div className="flex items-start gap-3">
+                          <div
+                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-sm font-semibold text-white"
+                            style={{ background: f.isPrimary ? "linear-gradient(135deg, #1F6FEB, #22D3EE)" : "#94A3B8" }}
+                          >
+                            {f.name.charAt(0)}
                           </div>
-                          <p className="text-xs text-muted-foreground">{f.relationship}</p>
-                        </div>
-                        <div className="flex items-center gap-1 shrink-0">
-                          <button
-                            className="h-7 w-7 flex items-center justify-center rounded-lg text-muted-foreground hover:text-cyan-600 hover:bg-cyan-50 transition-colors disabled:opacity-50"
-                            disabled={generateFamilyInvite.isPending}
-                            onClick={() => generateFamilyInvite.mutate({ family: f })}
-                            data-testid={`button-copy-family-invite-${f.id}`}
-                            title="Copiar convite"
-                          >
-                            <Link2 className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            className="h-7 w-7 flex items-center justify-center rounded-lg text-muted-foreground hover:text-green-600 hover:bg-green-50 transition-colors disabled:opacity-50"
-                            disabled={generateFamilyInvite.isPending || !digitsOnly(f.phone)}
-                            onClick={() => generateFamilyInvite.mutate({ family: f, openWhatsapp: true })}
-                            data-testid={`button-whatsapp-family-invite-${f.id}`}
-                            title="Enviar convite pelo WhatsApp"
-                          >
-                            <MessageCircle className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            className="h-7 w-7 flex items-center justify-center rounded-lg text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors"
-                            onClick={() => {
-                              setEditingFamily(f);
-                              familyForm.reset({
-                                name: f.name,
-                                relationship: f.relationship,
-                                phone: maskPhoneBR(f.phone),
-                                phone2: f.phone2 ? maskPhoneBR(f.phone2) : "",
-                                email: f.email ?? "",
-                                cpf: f.cpf ? maskCpf(f.cpf) : "",
-                                address: f.address ?? "",
-                                isPrimary: f.isPrimary ?? false,
-                                portalAccess: f.portalAccess ?? false,
-                                portalUsername: f.portalUsername ?? "",
-                                portalPassword: "",
-                              });
-                              setFamilyOpen(true);
-                            }}
-                            data-testid={`button-edit-family-${f.id}`}
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            className="h-7 w-7 flex items-center justify-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
-                            disabled={deleteFamily.isPending}
-                            onClick={() => {
-                              confirm({
-                                title: "Remover familiar",
-                                description: `Remover "${f.name}" dos familiares? ${f.portalAccess ? "O acesso ao portal desta pessoa também será removido." : ""}`,
-                                confirmText: "Remover",
-                                pendingText: "Removendo...",
-                                variant: "destructive",
-                                onConfirm: () => deleteFamily.mutateAsync(f.id),
-                              });
-                            }}
-                            data-testid={`button-delete-family-${f.id}`}
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                          <div className="min-w-0 flex-1 space-y-1.5">
+                            <div className="flex flex-wrap items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <p className="truncate text-sm font-medium text-foreground">{f.name}</p>
+                                  {f.isPrimary ? (
+                                    <Badge className="h-5 rounded-md px-1.5 text-[10px]">Principal</Badge>
+                                  ) : null}
+                                </div>
+                                <p className="text-[11px] text-muted-foreground">{f.relationship}</p>
+                              </div>
+                              <div className="flex items-center gap-0.5">
+                                <button
+                                  className="flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-cyan-50 hover:text-cyan-700 disabled:opacity-50"
+                                  disabled={generateFamilyInvite.isPending}
+                                  onClick={() => generateFamilyInvite.mutate({ family: f })}
+                                  data-testid={`button-copy-family-invite-${f.id}`}
+                                  title="Copiar convite"
+                                >
+                                  <Link2 className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  className="flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-emerald-50 hover:text-emerald-700 disabled:opacity-50"
+                                  disabled={generateFamilyInvite.isPending || !digitsOnly(f.phone)}
+                                  onClick={() => generateFamilyInvite.mutate({ family: f, openWhatsapp: true })}
+                                  data-testid={`button-whatsapp-family-invite-${f.id}`}
+                                  title="Enviar convite pelo WhatsApp"
+                                >
+                                  <MessageCircle className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  className="flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary"
+                                  onClick={() => {
+                                    setEditingFamily(f);
+                                    familyForm.reset({
+                                      name: f.name,
+                                      relationship: f.relationship,
+                                      phone: maskPhoneBR(f.phone),
+                                      phone2: f.phone2 ? maskPhoneBR(f.phone2) : "",
+                                      email: f.email ?? "",
+                                      cpf: f.cpf ? maskCpf(f.cpf) : "",
+                                      address: f.address ?? "",
+                                      isPrimary: f.isPrimary ?? false,
+                                      portalAccess: f.portalAccess ?? false,
+                                      portalUsername: f.portalUsername ?? "",
+                                      portalPassword: "",
+                                    });
+                                    setFamilyOpen(true);
+                                  }}
+                                  data-testid={`button-edit-family-${f.id}`}
+                                >
+                                  <Pencil className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  className="flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+                                  disabled={deleteFamily.isPending}
+                                  onClick={() => {
+                                    confirm({
+                                      title: "Remover familiar",
+                                      description: `Remover "${f.name}" dos familiares? ${f.portalAccess ? "O acesso ao portal desta pessoa também será removido." : ""}`,
+                                      confirmText: "Remover",
+                                      pendingText: "Removendo...",
+                                      variant: "destructive",
+                                      onConfirm: () => deleteFamily.mutateAsync(f.id),
+                                    });
+                                  }}
+                                  data-testid={`button-delete-family-${f.id}`}
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+                              <span className="inline-flex items-center gap-1">
+                                <Phone className="h-3 w-3" />
+                                {maskPhoneBR(f.phone)}
+                              </span>
+                              {f.phone2 ? (
+                                <span className="inline-flex items-center gap-1">
+                                  <Phone className="h-3 w-3" />
+                                  {maskPhoneBR(f.phone2)}
+                                </span>
+                              ) : null}
+                              {f.email ? (
+                                <span className="inline-flex items-center gap-1">
+                                  <Mail className="h-3 w-3" />
+                                  {f.email}
+                                </span>
+                              ) : null}
+                            </div>
+
+                            {(f.portalAccess || f.portalInviteExpiresAt) && (
+                              <div className="inline-flex w-fit items-center gap-1.5 rounded-md border border-cyan-200/70 bg-cyan-50 px-1.5 py-0.5 text-[11px] font-medium text-cyan-700">
+                                <Globe className="h-3 w-3" />
+                                {f.portalAccess
+                                  ? `Portal ativo${f.portalUsername ? ` · @${f.portalUsername}` : ""}`
+                                  : "Convite pendente"}
+                              </div>
+                            )}
+                          </div>
                         </div>
                       </div>
-                      <div className="space-y-0.5 text-xs text-muted-foreground">
-                        <p>📞 {maskPhoneBR(f.phone)}</p>
-                        {f.phone2 && <p>📞 {maskPhoneBR(f.phone2)}</p>}
-                        {f.email && <p>✉️ {f.email}</p>}
-                      </div>
-                      {(f.portalAccess || f.portalInviteExpiresAt) && (
-                        <div className="mt-2 flex items-center gap-1.5 text-xs font-medium px-2 py-1 rounded-lg w-fit"
-                          style={{ background: "rgba(34,211,238,0.1)", color: "#22D3EE" }}>
-                          <Globe className="h-3 w-3" />
-                          {f.portalAccess
-                            ? `Portal ativo${f.portalUsername ? ` · @${f.portalUsername}` : ""}`
-                            : "Convite pendente"}
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
+                    ))}
+                  </div>
+                )}
+              </div>
             </TabsContent>
           </Tabs>
           )}

@@ -1,4 +1,4 @@
-﻿import { useMemo, useState } from "react";
+﻿import { useMemo, useState, type CSSProperties, type ComponentType, type ReactNode } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -8,7 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -33,9 +33,17 @@ import {
 } from "recharts";
 import {
   DollarSign, FileText, Plus, TrendingUp, AlertCircle, CheckCircle2,
-  Clock, User, Trash2, Pencil, Wallet, Download, ChevronLeft, ChevronRight
+  Clock, User, Trash2, Pencil, Wallet, Download, ChevronLeft, ChevronRight,
+  Sparkles, Settings2,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { cn } from "@/lib/utils";
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
 import type { AccountPayable, Contract, MonthlyFee } from "@shared/schema";
 
 type AccountPayableDetail = {
@@ -80,10 +88,18 @@ type GenerateMonthlyFeesResult = {
   skippedInvalidDueDate: number;
 };
 
-const PLAN_LABELS: Record<string, string> = {
+const FALLBACK_PLAN_LABELS: Record<string, string> = {
   standard: "Standard",
   premium: "Premium",
   vip: "VIP",
+};
+
+type ServicePlanOption = {
+  id: number;
+  code: string;
+  name: string;
+  baseValue: number | null;
+  active: boolean;
 };
 
 const STATUS_FEE: Record<string, { label: string; color: string; bg: string }> = {
@@ -115,8 +131,9 @@ const STATUS_PAYABLE: Record<string, { label: string; color: string; bg: string 
 
 const contractSchema = z.object({
   residentId: z.coerce.number().min(1, "Paciente obrigatório"),
-  plan: z.enum(["standard", "premium", "vip"]),
-  monthlyValue: z.coerce.number().min(1, "Valor obrigatório"),
+  plan: z.string().min(1, "Plano obrigatório"),
+  monthlyValue: z.coerce.number().min(0, "Valor obrigatório"),
+  discount: z.coerce.number().min(0).default(0),
   startDate: z.string().min(1, "Data obrigatória"),
   endDate: z.string().optional(),
   paymentDay: z.coerce.number().min(1).max(31).default(5),
@@ -142,6 +159,7 @@ const payableSchema = z.object({
   title: z.string().min(2, "Descricao obrigatoria"),
   category: z.enum(["staff", "encargos", "servicos", "outros"]).default("staff"),
   staffId: z.coerce.number().optional().nullable(),
+  residentId: z.coerce.number().optional().nullable(),
   referenceMonth: z.string().optional(),
   dueDate: z.string().min(1, "Vencimento obrigatorio"),
   amount: z.coerce.number().min(1, "Valor obrigatorio"),
@@ -218,12 +236,12 @@ function MonthStepper({
   const safeValue = /^\d{4}-(0[1-9]|1[0-2])$/.test(value) ? value : toMonthInputValue();
 
   return (
-    <div className="flex items-center gap-1">
+    <div className="flex items-center gap-1.5">
       <Button
         type="button"
         variant="outline"
         size="icon"
-        className="h-9 w-8 shrink-0"
+        className="h-9 w-9 shrink-0"
         onClick={() => onChange(addMonthsToMonthKey(safeValue, -1))}
         aria-label="Mes anterior"
       >
@@ -231,16 +249,17 @@ function MonthStepper({
       </Button>
       <Input
         type="month"
+        lang="pt-BR"
         value={safeValue}
         onChange={(event) => onChange(event.target.value || toMonthInputValue())}
-        className="h-9 w-[150px] max-w-full pr-1 text-sm"
+        className="h-9 w-[13.5rem] min-w-[12rem] shrink-0 rounded-lg pr-2 text-sm [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-100"
         data-testid={inputTestId}
       />
       <Button
         type="button"
         variant="outline"
         size="icon"
-        className="h-9 w-8 shrink-0"
+        className="h-9 w-9 shrink-0"
         onClick={() => onChange(addMonthsToMonthKey(safeValue, 1))}
         aria-label="Próximo mês"
       >
@@ -299,27 +318,81 @@ async function parseApiJson<T>(res: Response, fallbackMessage: string): Promise<
   return data as T;
 }
 
-function KpiCard({ title, value, sub, icon: Icon, color }: any) {
+function KpiCard({
+  title,
+  value,
+  sub,
+  icon: Icon,
+  color,
+  emphasize = false,
+}: {
+  title: string;
+  value: ReactNode;
+  sub?: string;
+  icon: ComponentType<{ className?: string; style?: CSSProperties }>;
+  color: string;
+  emphasize?: boolean;
+}) {
   return (
-    <div className="rounded-lg border border-border/70 bg-card px-4 py-3 shadow-sm">
-      <div className="flex items-center gap-2">
-        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md" style={{ background: `${color}14` }}>
-          <Icon className="h-3.5 w-3.5" style={{ color }} />
+    <div
+      className={cn(
+        "relative overflow-hidden rounded-2xl border px-4 py-4 transition-colors",
+        emphasize
+          ? "border-foreground/10 bg-foreground text-background shadow-md"
+          : "border-border/60 bg-card/80 backdrop-blur-sm",
+      )}
+    >
+      {!emphasize && (
+        <div
+          className="pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full opacity-[0.07]"
+          style={{ background: color }}
+        />
+      )}
+      <div className="flex items-center gap-2.5">
+        <div
+          className={cn(
+            "flex h-8 w-8 shrink-0 items-center justify-center rounded-xl",
+            emphasize ? "bg-background/15" : "",
+          )}
+          style={emphasize ? undefined : { background: `${color}16` }}
+        >
+          <Icon className="h-4 w-4" style={{ color: emphasize ? "currentColor" : color }} />
         </div>
-        <p className="min-w-0 truncate text-xs font-medium text-muted-foreground">{title}</p>
+        <p
+          className={cn(
+            "min-w-0 truncate text-[11px] font-medium uppercase tracking-[0.08em]",
+            emphasize ? "text-background/70" : "text-muted-foreground",
+          )}
+        >
+          {title}
+        </p>
       </div>
-      <p className="mt-2 text-xl font-semibold leading-tight text-foreground" style={{ fontFamily: "var(--font-display)" }}>{value}</p>
-      {sub && <p className="mt-1 truncate text-xs text-muted-foreground">{sub}</p>}
+      <p
+        className={cn(
+          "mt-3 text-2xl font-semibold leading-none tracking-tight",
+          emphasize ? "text-background" : "text-foreground",
+        )}
+        style={{ fontFamily: "var(--font-display)" }}
+      >
+        {value}
+      </p>
+      {sub && (
+        <p className={cn("mt-1.5 truncate text-xs", emphasize ? "text-background/65" : "text-muted-foreground")}>
+          {sub}
+        </p>
+      )}
     </div>
   );
 }
 
 export default function Financeiro() {
   const defaultReturnMonth = toMonthInputValue();
+  const [activeTab, setActiveTab] = useState("fees");
   const [contractOpen, setContractOpen] = useState(false);
   const [feeOpen, setFeeOpen] = useState(false);
   const [payableOpen, setPayableOpen] = useState(false);
   const [selectedPayableId, setSelectedPayableId] = useState<number | null>(null);
+  const [payableResidentFilter, setPayableResidentFilter] = useState<string>("all");
   const [editingContract, setEditingContract] = useState<(Contract & { residentName?: string }) | null>(null);
   const [returnMonth, setReturnMonth] = useState(defaultReturnMonth);
   const [extraServicesRevenueInput, setExtraServicesRevenueInput] = useState("0");
@@ -339,6 +412,26 @@ export default function Financeiro() {
       return parseApiJson<(Contract & { residentName?: string })[]>(res, "Erro ao carregar contratos.");
     },
   });
+
+  const { data: servicePlans = [] } = useQuery<ServicePlanOption[]>({
+    queryKey: ["/api/service-plans"],
+    queryFn: async () => {
+      const res = await fetch("/api/service-plans", { credentials: "include" });
+      return parseApiJson<ServicePlanOption[]>(res, "Erro ao carregar planos.");
+    },
+  });
+
+  const activeServicePlans = useMemo(
+    () => servicePlans.filter((plan) => plan.active !== false),
+    [servicePlans],
+  );
+
+  const planLabel = (code?: string | null) => {
+    if (!code) return "—";
+    const fromCatalog = servicePlans.find((plan) => plan.code === code);
+    if (fromCatalog) return fromCatalog.name;
+    return FALLBACK_PLAN_LABELS[code] ?? code;
+  };
 
   const { data: fees = [], isLoading: feesLoading } = useQuery<(MonthlyFee & { residentName?: string })[]>({
     queryKey: ["/api/monthly-fees"],
@@ -407,10 +500,15 @@ export default function Financeiro() {
   const payablesForReturnMonth = useMemo(
     () =>
       accountsPayable.filter((payable) => {
-        if (payable.referenceMonth) return payable.referenceMonth === returnMonth;
-        return monthKeyFromDate(payable.dueDate) === returnMonth;
+        const matchesMonth = payable.referenceMonth
+          ? payable.referenceMonth === returnMonth
+          : monthKeyFromDate(payable.dueDate) === returnMonth;
+        if (!matchesMonth) return false;
+        if (payableResidentFilter === "all") return true;
+        if (payableResidentFilter === "none") return !(payable as { residentId?: number | null }).residentId;
+        return Number((payable as { residentId?: number | null }).residentId) === Number(payableResidentFilter);
       }),
-    [accountsPayable, returnMonth],
+    [accountsPayable, returnMonth, payableResidentFilter],
   );
 
   const contractsForReturnMonth = useMemo(() => {
@@ -728,7 +826,7 @@ export default function Financeiro() {
   };
 
   const printContractDocument = (contract: Contract & { residentName?: string }) => {
-    const planLabel = PLAN_LABELS[contract.plan ?? "standard"] ?? contract.plan ?? "-";
+    const selectedPlanLabel = planLabel(contract.plan ?? "standard");
     const statusLabel = STATUS_CONTRACT[contract.status ?? "active"]?.label ?? contract.status ?? "-";
     const generatedAt = format(new Date(), "dd/MM/yyyy HH:mm", { locale: ptBR });
     const printed = printHtmlDocument(`
@@ -760,7 +858,7 @@ export default function Financeiro() {
           <h2>Dados do contrato</h2>
           <div class="grid">
             <div><strong>Paciente:</strong> ${escapeHtml(contract.residentName ?? "-")}</div>
-            <div><strong>Plano:</strong> ${escapeHtml(planLabel)}</div>
+            <div><strong>Plano:</strong> ${escapeHtml(selectedPlanLabel)}</div>
             <div><strong>Valor mensal:</strong> ${escapeHtml(formatCurrency(Number(contract.monthlyValue ?? 0)))}</div>
             <div><strong>Vencimento:</strong> dia ${escapeHtml(contract.paymentDay ?? "-")}</div>
             <div><strong>Inicio:</strong> ${escapeHtml(formatDateForDocument(contract.startDate))}</div>
@@ -894,8 +992,20 @@ export default function Financeiro() {
   // Contract form
   const contractForm = useForm<z.infer<typeof contractSchema>>({
     resolver: zodResolver(contractSchema),
-    defaultValues: { plan: "standard", paymentDay: 5, monthlyValue: 3200, startDate: toDateInputValue() },
+    defaultValues: {
+      plan: "standard",
+      paymentDay: 5,
+      monthlyValue: 3200,
+      discount: 0,
+      startDate: toDateInputValue(),
+    },
   });
+
+  const watchedContractPlan = contractForm.watch("plan");
+  const selectedServicePlan = useMemo(
+    () => activeServicePlans.find((plan) => plan.code === watchedContractPlan),
+    [activeServicePlans, watchedContractPlan],
+  );
 
   const createContract = useMutation({
     mutationFn: async (data: z.infer<typeof contractSchema>) => {
@@ -1003,6 +1113,7 @@ export default function Financeiro() {
       title: "",
       category: "staff",
       staffId: undefined,
+      residentId: undefined,
       referenceMonth: returnMonth,
       dueDate: toDateInputValue(),
       amount: 0,
@@ -1019,6 +1130,7 @@ export default function Financeiro() {
       const payload = {
         ...data,
         staffId: data.category === "staff" && data.staffId ? Number(data.staffId) : null,
+        residentId: data.residentId ? Number(data.residentId) : null,
         referenceMonth: data.referenceMonth?.trim() ? data.referenceMonth : null,
         paymentMethod: data.paymentMethod?.trim() ? data.paymentMethod : null,
         notes: data.notes?.trim() ? data.notes : null,
@@ -1039,6 +1151,7 @@ export default function Financeiro() {
         title: "",
         category: "staff",
         staffId: undefined,
+        residentId: undefined,
         referenceMonth: returnMonth,
         dueDate: toDateInputValue(),
         amount: 0,
@@ -1057,481 +1170,189 @@ export default function Financeiro() {
   const feeRecurrenceEnabled = feeForm.watch("recurrenceEnabled");
 
   return (
-    <div className="space-y-5">
-      <div className="rounded-lg border border-border/70 bg-card p-4 shadow-sm">
-        <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold text-foreground" style={{ fontFamily: "var(--font-display)" }}>
-            Financeiro
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">Contratos, mensalidades e contas a pagar da equipe</p>
+    <div className="space-y-6 pb-8">
+      <div className="relative rounded-3xl border border-border/50 bg-gradient-to-br from-card via-card to-muted/30 px-5 py-5 sm:px-6 sm:py-6">
+        <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-3xl">
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,hsl(var(--primary)/0.08),transparent_55%)]" />
         </div>
-        <div className="flex flex-wrap items-end gap-2 xl:justify-end">
-          <div className="space-y-1">
-            <Label className="text-xs text-muted-foreground">Mês de referência</Label>
-            <MonthStepper
-              value={returnMonth}
-              onChange={(value) => setReturnMonth(value || defaultReturnMonth)}
-              inputTestId="input-finance-global-month"
-            />
+        <div className="relative flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+          <div className="space-y-1.5">
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-border/60 bg-background/70 px-2.5 py-1 text-[11px] font-medium text-muted-foreground backdrop-blur">
+              <Sparkles className="h-3 w-3" />
+              {selectedMonthLabel}
+            </div>
+            <h1
+              className="text-3xl font-semibold tracking-tight text-foreground"
+              style={{ fontFamily: "var(--font-display)" }}
+            >
+              Financeiro
+            </h1>
+            <p className="max-w-xl text-sm text-muted-foreground">
+              Operação do mês com visão clara de receber, pagar e resultado.
+            </p>
           </div>
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-9"
-            onClick={() => setReturnMonth(defaultReturnMonth)}
-            data-testid="button-finance-current-month"
-          >
-            Mês atual
-          </Button>
-          <Button
-            size="sm"
-            className="h-9 gap-1.5"
-            onClick={() => generateMonthlyFees.mutate(returnMonth)}
-            disabled={generateMonthlyFees.isPending}
-            data-testid="button-generate-monthly-fees"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            {generateMonthlyFees.isPending ? "Gerando..." : "Gerar mês"}
-          </Button>
-          <Dialog open={contractOpen} onOpenChange={setContractOpen}>
-            <DialogTrigger asChild>
-              <Button variant="outline" size="sm" className="h-9 gap-1.5" data-testid="button-new-contract">
-                <FileText className="h-3.5 w-3.5" />Contrato
-              </Button>
-            </DialogTrigger>
-            <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
-              <DialogHeader><DialogTitle>Novo Contrato</DialogTitle></DialogHeader>
-              <Form {...contractForm}>
-                <form onSubmit={contractForm.handleSubmit((d) => createContract.mutate(d))} className="space-y-4">
-                  <FormField control={contractForm.control} name="residentId" render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Paciente *</FormLabel>
-                      <Select onValueChange={(v) => field.onChange(Number(v))} value={field.value?.toString() ?? ""}>
-                        <FormControl><SelectTrigger data-testid="select-contract-resident"><SelectValue placeholder="Selecionar paciente" /></SelectTrigger></FormControl>
-                        <SelectContent>
-                          {residents.map((r: any) => (
-                            <SelectItem key={r.id} value={r.id.toString()}>{r.name}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <FormMessage />
-                    </FormItem>
-                  )} />
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <FormField control={contractForm.control} name="plan" render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Plano *</FormLabel>
-                        <Select onValueChange={field.onChange} defaultValue={field.value}>
-                          <FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl>
-                          <SelectContent>
-                            <SelectItem value="standard">Standard</SelectItem>
-                            <SelectItem value="premium">Premium</SelectItem>
-                            <SelectItem value="vip">VIP</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </FormItem>
-                    )} />
-                    <FormField control={contractForm.control} name="monthlyValue" render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Valor Mensal (R$) *</FormLabel>
-                        <FormControl><Input type="number" step="0.01" {...field} data-testid="input-monthly-value" /></FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )} />
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <FormField control={contractForm.control} name="startDate" render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Início *</FormLabel>
-                        <FormControl><Input type="date" {...field} /></FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )} />
-                    <FormField control={contractForm.control} name="paymentDay" render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Dia Vencimento</FormLabel>
-                        <FormControl><Input type="number" min={1} max={31} {...field} /></FormControl>
-                      </FormItem>
-                    )} />
-                  </div>
-                  <FormField control={contractForm.control} name="paymentMethod" render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Forma de Pagamento</FormLabel>
-                      <Select onValueChange={field.onChange} value={field.value ?? ""}>
-                        <FormControl><SelectTrigger><SelectValue placeholder="Selecionar" /></SelectTrigger></FormControl>
-                        <SelectContent>
-                          <SelectItem value="pix">PIX</SelectItem>
-                          <SelectItem value="boleto">Boleto</SelectItem>
-                          <SelectItem value="debito_automatico">Débito Automático</SelectItem>
-                          <SelectItem value="dinheiro">Dinheiro</SelectItem>
-                          <SelectItem value="transferencia">Transferência</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </FormItem>
-                  )} />
-                  <FormField control={contractForm.control} name="notes" render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Observações</FormLabel>
-                      <FormControl><Textarea rows={2} {...field} /></FormControl>
-                    </FormItem>
-                  )} />
-                  <div className="flex justify-end gap-2">
-                    <Button type="button" variant="outline" onClick={() => setContractOpen(false)}>Cancelar</Button>
-                    <Button type="submit" disabled={createContract.isPending}>Criar Contrato</Button>
-                  </div>
-                </form>
-              </Form>
-            </DialogContent>
-          </Dialog>
-
-          <Dialog open={feeOpen} onOpenChange={setFeeOpen}>
-            <DialogTrigger asChild>
-              <Button size="sm" className="h-9 gap-1.5" data-testid="button-new-fee">
-                <Plus className="h-3.5 w-3.5" />Cobrança
-              </Button>
-            </DialogTrigger>
-            <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
-              <DialogHeader><DialogTitle>Lançar Mensalidade</DialogTitle></DialogHeader>
-              <Form {...feeForm}>
-                <form onSubmit={feeForm.handleSubmit((d) => createFee.mutate(d))} className="space-y-4">
-                  <FormField control={feeForm.control} name="contractId" render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Contrato *</FormLabel>
-                      <Select onValueChange={(v) => {
-                        field.onChange(Number(v));
-                        const c = contracts.find(ct => ct.id === Number(v));
-                        if (c) {
-                          feeForm.setValue("residentId", c.residentId);
-                          feeForm.setValue("amount", c.monthlyValue ?? 0);
-                        }
-                      }} value={field.value?.toString() ?? ""}>
-                        <FormControl><SelectTrigger data-testid="select-fee-contract"><SelectValue placeholder="Selecionar contrato" /></SelectTrigger></FormControl>
-                        <SelectContent>
-                          {contracts.filter(c => c.status === "active").map((c) => (
-                            <SelectItem key={c.id} value={c.id.toString()}>
-                              {c.residentName} - {PLAN_LABELS[c.plan ?? "standard"]} ({formatCurrency(c.monthlyValue ?? 0)}/mês)
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <FormMessage />
-                    </FormItem>
-                  )} />
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <FormField control={feeForm.control} name="referenceMonth" render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Mês Referência *</FormLabel>
-                        <FormControl><Input type="month" {...field} /></FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )} />
-                    <FormField control={feeForm.control} name="dueDate" render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Vencimento *</FormLabel>
-                        <FormControl><Input type="date" {...field} /></FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )} />
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <FormField control={feeForm.control} name="amount" render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Valor (R$)</FormLabel>
-                        <FormControl><Input type="number" step="0.01" {...field} /></FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )} />
-                    <FormField control={feeForm.control} name="discount" render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Desconto</FormLabel>
-                        <FormControl><Input type="number" step="0.01" {...field} /></FormControl>
-                      </FormItem>
-                    )} />
-                    <FormField control={feeForm.control} name="fine" render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Multa</FormLabel>
-                        <FormControl><Input type="number" step="0.01" {...field} /></FormControl>
-                      </FormItem>
-                    )} />
-                  </div>
-                  <FormField control={feeForm.control} name="recurrenceEnabled" render={({ field }) => (
-                    <FormItem className="rounded-lg border border-border p-3">
-                      <div className="flex items-start gap-3">
-                        <FormControl>
-                          <Checkbox
-                            checked={Boolean(field.value)}
-                            onCheckedChange={(checked) => field.onChange(checked === true)}
-                            data-testid="checkbox-fee-recurrence"
-                          />
-                        </FormControl>
-                        <div className="space-y-1">
-                          <FormLabel className="m-0 cursor-pointer">Criar recorrencia</FormLabel>
-                          <p className="text-xs text-muted-foreground">
-                            Gera as próximas mensalidades automaticamente a partir do mês de referência.
-                          </p>
-                        </div>
-                      </div>
-                    </FormItem>
-                  )} />
-                  {feeRecurrenceEnabled && (
-                    <FormField control={feeForm.control} name="recurrenceMonths" render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Quantidade de meses</FormLabel>
-                        <FormControl>
-                          <Input
-                            type="number"
-                            min={1}
-                            max={60}
-                            {...field}
-                            data-testid="input-fee-recurrence-months"
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )} />
-                  )}
-                  <FormField control={feeForm.control} name="notes" render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Observações</FormLabel>
-                      <FormControl><Textarea rows={2} {...field} /></FormControl>
-                    </FormItem>
-                  )} />
-                  <div className="flex justify-end gap-2">
-                    <Button type="button" variant="outline" onClick={() => setFeeOpen(false)}>Cancelar</Button>
-                    <Button type="submit" disabled={createFee.isPending}>
-                      {createFee.isPending ? "Lancando..." : "Lancar"}
-                    </Button>
-                  </div>
-                </form>
-              </Form>
-            </DialogContent>
-          </Dialog>
-
-          <Dialog open={payableOpen} onOpenChange={setPayableOpen}>
-            <DialogTrigger asChild>
-              <Button size="sm" variant="outline" className="h-9 gap-1.5" data-testid="button-new-payable">
-                <Wallet className="h-3.5 w-3.5" />Conta a pagar
-              </Button>
-            </DialogTrigger>
-            <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
-              <DialogHeader><DialogTitle>Nova Conta a Pagar</DialogTitle></DialogHeader>
-              <Form {...payableForm}>
-                <form onSubmit={payableForm.handleSubmit((d) => createAccountPayable.mutate(d))} className="space-y-4">
-                  <FormField control={payableForm.control} name="title" render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Descricao *</FormLabel>
-                      <FormControl><Input {...field} placeholder="Ex: Pagamento cuidadora abril/2026" data-testid="input-payable-title" /></FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )} />
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <FormField control={payableForm.control} name="category" render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Categoria *</FormLabel>
-                        <Select
-                          onValueChange={(v) => {
-                            field.onChange(v);
-                            if (v !== "staff") payableForm.setValue("staffId", undefined);
-                          }}
-                          value={field.value}
-                        >
-                          <FormControl><SelectTrigger><SelectValue placeholder="Selecionar categoria" /></SelectTrigger></FormControl>
-                          <SelectContent>
-                            <SelectItem value="staff">Equipe/Cuidador</SelectItem>
-                            <SelectItem value="encargos">Encargos</SelectItem>
-                            <SelectItem value="servicos">Servicos</SelectItem>
-                            <SelectItem value="outros">Outros</SelectItem>
-                          </SelectContent>
-                        </Select>
-                        <FormMessage />
-                      </FormItem>
-                    )} />
-                    <FormField control={payableForm.control} name="staffId" render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Colaborador</FormLabel>
-                        <Select
-                          onValueChange={(v) => field.onChange(v === "none" ? undefined : Number(v))}
-                          value={field.value ? String(field.value) : "none"}
-                          disabled={payableCategory !== "staff"}
-                        >
-                          <FormControl><SelectTrigger><SelectValue placeholder="Selecionar colaborador" /></SelectTrigger></FormControl>
-                          <SelectContent>
-                            <SelectItem value="none">Não vincular</SelectItem>
-                            {staff.filter((member: any) => member.active !== false).map((member: any) => (
-                              <SelectItem key={member.id} value={String(member.id)}>{member.name}</SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                        <FormMessage />
-                      </FormItem>
-                    )} />
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <FormField control={payableForm.control} name="referenceMonth" render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Mes Referencia</FormLabel>
-                        <FormControl><Input type="month" {...field} value={field.value ?? ""} /></FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )} />
-                    <FormField control={payableForm.control} name="dueDate" render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Vencimento *</FormLabel>
-                        <FormControl><Input type="date" {...field} /></FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )} />
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <FormField control={payableForm.control} name="amount" render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Valor (R$) *</FormLabel>
-                        <FormControl><Input type="number" step="0.01" {...field} /></FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )} />
-                    <FormField control={payableForm.control} name="discount" render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Desconto</FormLabel>
-                        <FormControl><Input type="number" step="0.01" {...field} /></FormControl>
-                      </FormItem>
-                    )} />
-                    <FormField control={payableForm.control} name="extra" render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Adicional</FormLabel>
-                        <FormControl><Input type="number" step="0.01" {...field} /></FormControl>
-                      </FormItem>
-                    )} />
-                  </div>
-                  <FormField control={payableForm.control} name="paymentMethod" render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Forma de Pagamento</FormLabel>
-                      <Select onValueChange={field.onChange} value={field.value ?? ""}>
-                        <FormControl><SelectTrigger><SelectValue placeholder="Selecionar" /></SelectTrigger></FormControl>
-                        <SelectContent>
-                          <SelectItem value="pix">PIX</SelectItem>
-                          <SelectItem value="boleto">Boleto</SelectItem>
-                          <SelectItem value="transferencia">Transferencia</SelectItem>
-                          <SelectItem value="dinheiro">Dinheiro</SelectItem>
-                          <SelectItem value="cartao">Cartao</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </FormItem>
-                  )} />
-                  <FormField control={payableForm.control} name="notes" render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Observações</FormLabel>
-                      <FormControl><Textarea rows={2} {...field} value={field.value ?? ""} /></FormControl>
-                    </FormItem>
-                  )} />
-                  <div className="flex justify-end gap-2">
-                    <Button type="button" variant="outline" onClick={() => setPayableOpen(false)}>Cancelar</Button>
-                    <Button type="submit" disabled={createAccountPayable.isPending}>Criar Conta</Button>
-                  </div>
-                </form>
-              </Form>
-            </DialogContent>
-          </Dialog>
-        </div>
+          <div className="flex flex-wrap items-end gap-2">
+            <div className="space-y-1">
+              <Label className="text-[11px] uppercase tracking-[0.08em] text-muted-foreground">Mês</Label>
+              <MonthStepper
+                value={returnMonth}
+                onChange={(value) => setReturnMonth(value || defaultReturnMonth)}
+                inputTestId="input-finance-global-month"
+              />
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-9 shrink-0 rounded-lg"
+              onClick={() => setReturnMonth(defaultReturnMonth)}
+              data-testid="button-finance-current-month"
+            >
+              Mês atual
+            </Button>
+          </div>
         </div>
       </div>
 
-      {/* KPIs */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-        <KpiCard title="Contratos Ativos" value={activeContracts} sub={`em ${selectedMonthLabel}`} icon={FileText} color="#1F6FEB" />
-        <KpiCard title="A Receber" value={formatCurrency(totalPendingFees)} sub="pendente no mês" icon={Clock} color="#F59E0B" />
-        <KpiCard title="Em Atraso" value={formatCurrency(totalOverdue)} sub="vencido no mês" icon={AlertCircle} color="#EF4444" />
-        <KpiCard title="Recebido" value={formatCurrency(totalReceived)} sub="recebido no mês" icon={TrendingUp} color="#22C55E" />
-        <KpiCard title="A Pagar" value={formatCurrency(totalPendingPayables)} sub="pendente no mês" icon={Wallet} color="#F97316" />
-        <KpiCard title="Atrasadas (Pagar)" value={formatCurrency(totalOverduePayables)} sub="vencido no mês" icon={AlertCircle} color="#DC2626" />
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <KpiCard
+          title="A receber"
+          value={formatCurrency(totalPendingFees)}
+          sub="Pendências do mês"
+          icon={Clock}
+          color="#F59E0B"
+        />
+        <KpiCard
+          title="Em atraso"
+          value={formatCurrency(totalOverdue)}
+          sub="Recebíveis vencidos"
+          icon={AlertCircle}
+          color="#EF4444"
+        />
+        <KpiCard
+          title="Recebido"
+          value={formatCurrency(totalReceived)}
+          sub="Entradas confirmadas"
+          icon={TrendingUp}
+          color="#22C55E"
+        />
+        <KpiCard
+          title="Resultado"
+          value={formatCurrency(expectedProfit)}
+          sub={`Margem ${expectedMargin.toFixed(1)}% · a pagar ${formatCurrency(totalPendingPayables)}`}
+          icon={DollarSign}
+          color={expectedProfit >= 0 ? "#0F766E" : "#DC2626"}
+          emphasize
+        />
       </div>
 
-      <Tabs defaultValue="return">
-        <TabsList className="h-9 w-full justify-start overflow-x-auto rounded-lg bg-muted/60 p-1 sm:w-auto">
-          <TabsTrigger value="return" className="h-7 px-3 text-xs" data-testid="tab-return">
-            <TrendingUp className="h-3.5 w-3.5 mr-1.5" />Retorno / DRE
-          </TabsTrigger>
-          <TabsTrigger value="fees" className="h-7 px-3 text-xs" data-testid="tab-fees">
-            <DollarSign className="h-3.5 w-3.5 mr-1.5" />Mensalidades
-          </TabsTrigger>
-          <TabsTrigger value="accounts-payable" className="h-7 px-3 text-xs" data-testid="tab-accounts-payable">
-            <Wallet className="h-3.5 w-3.5 mr-1.5" />Contas a Pagar
-          </TabsTrigger>
-          <TabsTrigger value="contracts" className="h-7 px-3 text-xs" data-testid="tab-contracts">
-            <FileText className="h-3.5 w-3.5 mr-1.5" />Contratos
-          </TabsTrigger>
-        </TabsList>
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <TabsList className="h-11 w-full justify-start overflow-x-auto rounded-2xl bg-muted/50 p-1 lg:w-auto">
+            <TabsTrigger value="fees" className="h-9 rounded-xl px-3.5 text-xs sm:text-sm" data-testid="tab-fees">
+              <DollarSign className="mr-1.5 h-3.5 w-3.5" />
+              Mensalidades
+            </TabsTrigger>
+            <TabsTrigger value="accounts-payable" className="h-9 rounded-xl px-3.5 text-xs sm:text-sm" data-testid="tab-accounts-payable">
+              <Wallet className="mr-1.5 h-3.5 w-3.5" />
+              Contas a pagar
+            </TabsTrigger>
+            <TabsTrigger value="contracts" className="h-9 rounded-xl px-3.5 text-xs sm:text-sm" data-testid="tab-contracts">
+              <FileText className="mr-1.5 h-3.5 w-3.5" />
+              Contratos
+            </TabsTrigger>
+            <TabsTrigger value="return" className="h-9 rounded-xl px-3.5 text-xs sm:text-sm" data-testid="tab-return">
+              <TrendingUp className="mr-1.5 h-3.5 w-3.5" />
+              Visão / DRE
+            </TabsTrigger>
+          </TabsList>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {activeTab === "fees" && (
+              <>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-9 gap-1.5"
+                  onClick={() => generateMonthlyFees.mutate(returnMonth)}
+                  disabled={generateMonthlyFees.isPending}
+                  data-testid="button-generate-monthly-fees"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  {generateMonthlyFees.isPending ? "Gerando..." : "Gerar mês"}
+                </Button>
+                <Button
+                  size="sm"
+                  className="h-9 gap-1.5"
+                  onClick={() => setFeeOpen(true)}
+                  data-testid="button-new-fee"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Nova cobrança
+                </Button>
+              </>
+            )}
+            {activeTab === "accounts-payable" && (
+              <>
+                <Select value={payableResidentFilter} onValueChange={setPayableResidentFilter}>
+                  <SelectTrigger className="h-9 w-[180px]">
+                    <SelectValue placeholder="Paciente" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Todos os pacientes</SelectItem>
+                    <SelectItem value="none">Sem paciente</SelectItem>
+                    {residents.map((resident: any) => (
+                      <SelectItem key={resident.id} value={String(resident.id)}>{resident.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Button
+                  size="sm"
+                  className="h-9 gap-1.5"
+                  onClick={() => setPayableOpen(true)}
+                  data-testid="button-new-payable"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Nova conta
+                </Button>
+              </>
+            )}
+            {activeTab === "contracts" && (
+              <Button
+                size="sm"
+                className="h-9 gap-1.5"
+                onClick={() => setContractOpen(true)}
+                data-testid="button-new-contract"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Novo contrato
+              </Button>
+            )}
+            {activeTab === "return" && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-9 gap-1.5"
+                onClick={downloadDreCsv}
+                data-testid="button-download-dre"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Exportar DRE
+              </Button>
+            )}
+          </div>
+        </div>
 
         {/* RETURN / DRE TAB */}
-        <TabsContent value="return" className="mt-4 space-y-4">
+        <TabsContent value="return" className="mt-0 space-y-4">
           <Card className="overflow-hidden border-border/70 shadow-sm">
             <CardHeader className="border-b border-border/70 bg-muted/20 px-4 py-3">
-              <CardTitle className="text-sm">Retorno mensal</CardTitle>
+              <CardTitle className="text-sm">Resumo do mês</CardTitle>
               <p className="text-xs text-muted-foreground">
-                Ajustes rápidos para simular o resultado de {selectedMonthLabel}.
+                Resultado previsto e realizado de {selectedMonthLabel}.
               </p>
             </CardHeader>
             <CardContent className="space-y-4 p-4">
-              <div className="grid gap-3 rounded-lg border border-border/70 bg-muted/20 p-3 sm:grid-cols-2 lg:grid-cols-5">
-                <div className="space-y-1.5">
-                  <Label className="text-xs text-muted-foreground">Mês de referência</Label>
-                  <MonthStepper
-                    value={returnMonth}
-                    onChange={(value) => setReturnMonth(value || defaultReturnMonth)}
-                    inputTestId="input-return-month"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs text-muted-foreground">Outros serviços</Label>
-                  <Input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={extraServicesRevenueInput}
-                    onChange={(event) => setExtraServicesRevenueInput(event.target.value)}
-                    className="h-9"
-                    data-testid="input-extra-services"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs text-muted-foreground">Despesas extras</Label>
-                  <Input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={extraOperationalExpenseInput}
-                    onChange={(event) => setExtraOperationalExpenseInput(event.target.value)}
-                    className="h-9"
-                    data-testid="input-extra-expenses"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs text-muted-foreground">Inadimplência</Label>
-                  <Input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={expectedDelinquencyInput}
-                    onChange={(event) => setExpectedDelinquencyInput(event.target.value)}
-                    className="h-9"
-                    data-testid="input-delinquency"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs text-muted-foreground">Impostos/taxas (%)</Label>
-                  <Input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={taxRateInput}
-                    onChange={(event) => setTaxRateInput(event.target.value)}
-                    className="h-9"
-                    data-testid="input-tax-rate"
-                  />
-                </div>
-              </div>
-
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 <KpiCard
                   title="Receita Bruta Prevista"
@@ -1562,28 +1383,82 @@ export default function Financeiro() {
                   color={realizedProfit >= 0 ? "#22C55E" : "#EF4444"}
                 />
               </div>
+
+              <Accordion type="single" collapsible className="rounded-xl border border-border/60 px-3">
+                <AccordionItem value="ajustes" className="border-0">
+                  <AccordionTrigger className="hover:no-underline py-3">
+                    <div className="flex items-center gap-2 text-left">
+                      <Settings2 className="h-4 w-4 text-muted-foreground" />
+                      <div>
+                        <p className="text-sm font-medium">Ajustes da simulação</p>
+                        <p className="text-xs font-normal text-muted-foreground">Outros serviços, despesas, inadimplência e impostos</p>
+                      </div>
+                    </div>
+                  </AccordionTrigger>
+                  <AccordionContent className="pb-4">
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                      <div className="space-y-1.5">
+                        <Label className="text-xs text-muted-foreground">Outros serviços</Label>
+                        <Input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={extraServicesRevenueInput}
+                          onChange={(event) => setExtraServicesRevenueInput(event.target.value)}
+                          className="h-9"
+                          data-testid="input-extra-services"
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label className="text-xs text-muted-foreground">Despesas extras</Label>
+                        <Input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={extraOperationalExpenseInput}
+                          onChange={(event) => setExtraOperationalExpenseInput(event.target.value)}
+                          className="h-9"
+                          data-testid="input-extra-expenses"
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label className="text-xs text-muted-foreground">Inadimplência</Label>
+                        <Input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={expectedDelinquencyInput}
+                          onChange={(event) => setExpectedDelinquencyInput(event.target.value)}
+                          className="h-9"
+                          data-testid="input-delinquency"
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label className="text-xs text-muted-foreground">Impostos/taxas (%)</Label>
+                        <Input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={taxRateInput}
+                          onChange={(event) => setTaxRateInput(event.target.value)}
+                          className="h-9"
+                          data-testid="input-tax-rate"
+                        />
+                      </div>
+                    </div>
+                  </AccordionContent>
+                </AccordionItem>
+              </Accordion>
             </CardContent>
           </Card>
 
           <Card className="border-border/60">
             <CardHeader className="pb-3">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <CardTitle className="text-base">DRE Mensal Simplificada</CardTitle>
+              <div>
+                  <CardTitle className="text-base">DRE mensal</CardTitle>
                   <p className="text-sm text-muted-foreground">
-                    Visão de resultado para {selectedMonthLabel}.
+                    Previsto × realizado · {selectedMonthLabel}
                   </p>
-                </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="gap-2"
-                  onClick={downloadDreCsv}
-                  data-testid="button-download-dre"
-                >
-                  <Download className="h-4 w-4" />
-                  Download DRE (CSV)
-                </Button>
               </div>
             </CardHeader>
             <CardContent className="space-y-3">
@@ -1803,17 +1678,18 @@ export default function Financeiro() {
         </TabsContent>
 
         {/* FEES TAB */}
-        <TabsContent value="fees" className="mt-4">
-          <div className="mb-3">
-            <p className="text-sm font-medium text-foreground">Mensalidades de {selectedMonthLabel}</p>
-            <p className="text-xs text-muted-foreground">Cobranças filtradas pelo mês de referência selecionado no topo.</p>
+        <TabsContent value="fees" className="mt-0 space-y-4">
+          <div>
+            <p className="text-sm font-medium text-foreground">Mensalidades · {selectedMonthLabel}</p>
+            <p className="text-xs text-muted-foreground">Cobranças e recebimentos do mês selecionado.</p>
           </div>
           {feesLoading ? (
             <div className="space-y-3">{[1,2,3].map(i => <div key={i} className="h-20 bg-muted rounded-2xl animate-pulse" />)}</div>
           ) : feesForReturnMonth.length === 0 ? (
-            <div className="text-center py-16 text-muted-foreground">
-              <DollarSign className="h-12 w-12 text-muted-foreground/30 mx-auto mb-3" />
-              <p>Nenhuma cobrança para {selectedMonthLabel}.</p>
+            <div className="rounded-2xl border border-dashed border-border/70 bg-muted/20 px-6 py-16 text-center">
+              <DollarSign className="mx-auto mb-3 h-10 w-10 text-muted-foreground/40" />
+              <p className="text-sm font-medium text-foreground">Nenhuma cobrança em {selectedMonthLabel}</p>
+              <p className="mt-1 text-xs text-muted-foreground">Gere o mês ou lance uma cobrança avulsa.</p>
             </div>
           ) : (
             <div className="space-y-3">
@@ -1823,7 +1699,7 @@ export default function Financeiro() {
                 const total = (fee.amount ?? 0) + (fee.fine ?? 0) - (fee.discount ?? 0);
                 const feeDueDate = parseDateOnly(fee.dueDate);
                 return (
-                  <div key={fee.id} className="bg-card border border-border/60 rounded-2xl p-4 shadow-sm flex flex-wrap items-center gap-4" data-testid={`fee-${fee.id}`}>
+                  <div key={fee.id} className="group flex flex-wrap items-center gap-4 rounded-2xl border border-border/50 bg-card/90 p-4 shadow-sm transition-all hover:border-border hover:shadow-md" data-testid={`fee-${fee.id}`}>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 mb-0.5">
                         <p className="font-semibold text-foreground text-sm">{fee.residentName}</p>
@@ -1883,10 +1759,10 @@ export default function Financeiro() {
         </TabsContent>
 
         {/* ACCOUNTS PAYABLE TAB */}
-        <TabsContent value="accounts-payable" className="mt-4">
-          <div className="mb-3">
-            <p className="text-sm font-medium text-foreground">Contas a pagar de {selectedMonthLabel}</p>
-            <p className="text-xs text-muted-foreground">Lançamentos filtrados pelo mês de referência selecionado no topo.</p>
+        <TabsContent value="accounts-payable" className="mt-0 space-y-4">
+          <div>
+            <p className="text-sm font-medium text-foreground">Contas a pagar · {selectedMonthLabel}</p>
+            <p className="text-xs text-muted-foreground">Despesas do mês, com vínculo opcional a paciente.</p>
           </div>
           {accountsPayableLoading ? (
             <div className="space-y-3">{[1,2,3].map(i => <div key={i} className="h-20 bg-muted rounded-2xl animate-pulse" />)}</div>
@@ -1905,7 +1781,7 @@ export default function Financeiro() {
                 return (
                   <div
                     key={item.id}
-                    className="bg-card border border-border/60 rounded-2xl p-4 shadow-sm flex flex-wrap items-center gap-4 cursor-pointer hover:border-primary/40 transition-colors"
+                    className="group flex cursor-pointer flex-wrap items-center gap-4 rounded-2xl border border-border/50 bg-card/90 p-4 shadow-sm transition-all hover:border-primary/30 hover:shadow-md"
                     data-testid={`payable-${item.id}`}
                     role="button"
                     tabIndex={0}
@@ -1927,6 +1803,7 @@ export default function Financeiro() {
                           {PAYABLE_CATEGORY_LABELS[item.category ?? "outros"] ?? item.category}
                         </Badge>
                         {item.staffName && <Badge variant="outline" className="text-xs">{item.staffName}</Badge>}
+                        {item.residentName && <Badge variant="outline" className="text-xs">{item.residentName}</Badge>}
                       </div>
                       <p className="text-xs text-muted-foreground">
                         Referência: {item.referenceMonth || "-"} · Vencimento: {dueDate ? format(dueDate, "dd/MM/yyyy", { locale: ptBR }) : "-"}
@@ -2000,10 +1877,10 @@ export default function Financeiro() {
         </TabsContent>
 
         {/* CONTRACTS TAB */}
-        <TabsContent value="contracts" className="mt-4">
-          <div className="mb-3">
-            <p className="text-sm font-medium text-foreground">Contratos ativos em {selectedMonthLabel}</p>
-            <p className="text-xs text-muted-foreground">Considera início/fim do contrato e status ativo.</p>
+        <TabsContent value="contracts" className="mt-0 space-y-4">
+          <div>
+            <p className="text-sm font-medium text-foreground">Contratos · {selectedMonthLabel}</p>
+            <p className="text-xs text-muted-foreground">Contratos ativos no período selecionado.</p>
           </div>
           {contractsLoading ? (
             <div className="space-y-3">{[1,2,3].map(i => <div key={i} className="h-20 bg-muted rounded-2xl animate-pulse" />)}</div>
@@ -2017,7 +1894,7 @@ export default function Financeiro() {
               {contractsForReturnMonth.map((c: any) => {
                 const s = STATUS_CONTRACT[c.status] ?? { label: c.status, color: "#888" };
                 return (
-                  <div key={c.id} className="bg-card border border-border/60 rounded-2xl p-4 shadow-sm flex flex-wrap items-center gap-4" data-testid={`contract-${c.id}`}>
+                  <div key={c.id} className="group flex flex-wrap items-center gap-4 rounded-2xl border border-border/50 bg-card/90 p-4 shadow-sm transition-all hover:border-border hover:shadow-md" data-testid={`contract-${c.id}`}>
                     <div className="h-10 w-10 rounded-xl flex items-center justify-center shrink-0" style={{ background: "#1F6FEB18" }}>
                       <User className="h-4 w-4" style={{ color: "#1F6FEB" }} />
                     </div>
@@ -2027,7 +1904,7 @@ export default function Financeiro() {
                         <Badge className="text-xs" style={{ color: s.color, border: `1px solid ${s.color}30`, background: `${s.color}10` }}>
                           {s.label}
                         </Badge>
-                        <Badge variant="secondary" className="text-xs">{PLAN_LABELS[c.plan ?? "standard"]}</Badge>
+                        <Badge variant="secondary" className="text-xs">{planLabel(c.plan)}</Badge>
                       </div>
                       <p className="text-xs text-muted-foreground">
                         Desde {c.startDate ? format(new Date(c.startDate + "T00:00:00"), "dd/MM/yyyy", { locale: ptBR }) : "-"}
@@ -2224,7 +2101,7 @@ export default function Financeiro() {
           {editingContract && (
             <div className="space-y-4">
               <p className="text-sm text-muted-foreground">
-                Contrato de <strong>{editingContract.residentName}</strong> - Plano {PLAN_LABELS[editingContract.plan ?? "standard"]}
+                Contrato de <strong>{editingContract.residentName}</strong> - Plano {planLabel(editingContract.plan)}
               </p>
               <div className="space-y-2">
                 {(["active", "suspended", "terminated"] as const).map((s) => (
@@ -2253,6 +2130,400 @@ export default function Financeiro() {
           )}
         </DialogContent>
       </Dialog>
+          <Dialog open={contractOpen} onOpenChange={setContractOpen}>
+                        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+              <DialogHeader><DialogTitle>Novo Contrato</DialogTitle></DialogHeader>
+              <Form {...contractForm}>
+                <form onSubmit={contractForm.handleSubmit((d) => createContract.mutate(d))} className="space-y-4">
+                  <FormField control={contractForm.control} name="residentId" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Paciente *</FormLabel>
+                      <Select onValueChange={(v) => field.onChange(Number(v))} value={field.value?.toString() ?? ""}>
+                        <FormControl><SelectTrigger data-testid="select-contract-resident"><SelectValue placeholder="Selecionar paciente" /></SelectTrigger></FormControl>
+                        <SelectContent>
+                          {residents.map((r: any) => (
+                            <SelectItem key={r.id} value={r.id.toString()}>{r.name}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )} />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <FormField control={contractForm.control} name="plan" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Plano *</FormLabel>
+                        <Select
+                          value={field.value}
+                          onValueChange={(value) => {
+                            field.onChange(value);
+                            const selected = activeServicePlans.find((plan) => plan.code === value);
+                            const discount = Number(contractForm.getValues("discount") || 0);
+                            if (selected?.baseValue != null) {
+                              contractForm.setValue(
+                                "monthlyValue",
+                                Math.max(0, Number(selected.baseValue) - discount),
+                                { shouldDirty: true, shouldValidate: true },
+                              );
+                            }
+                          }}
+                        >
+                          <FormControl><SelectTrigger><SelectValue placeholder="Selecionar plano" /></SelectTrigger></FormControl>
+                          <SelectContent>
+                            {activeServicePlans.map((plan) => (
+                              <SelectItem key={plan.id} value={plan.code}>
+                                {plan.name}
+                                {plan.baseValue != null
+                                  ? ` · ${Number(plan.baseValue).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}`
+                                  : ""}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        {activeServicePlans.length === 0 ? (
+                          <p className="text-xs text-muted-foreground">
+                            Cadastre planos em{" "}
+                            <a href="/planos" className="font-semibold underline">Planos</a>.
+                          </p>
+                        ) : null}
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                    <FormField control={contractForm.control} name="discount" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Desconto (R$)</FormLabel>
+                        <FormControl>
+                          <Input
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            {...field}
+                            onChange={(e) => {
+                              field.onChange(e);
+                              const discount = Number(e.target.value || 0);
+                              if (selectedServicePlan?.baseValue != null) {
+                                contractForm.setValue(
+                                  "monthlyValue",
+                                  Math.max(0, Number(selectedServicePlan.baseValue) - discount),
+                                  { shouldDirty: true, shouldValidate: true },
+                                );
+                              }
+                            }}
+                          />
+                        </FormControl>
+                        <p className="text-xs text-muted-foreground">Negociação no contrato; o valor do plano não muda.</p>
+                      </FormItem>
+                    )} />
+                    <FormField control={contractForm.control} name="monthlyValue" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Valor Mensal (R$) *</FormLabel>
+                        <FormControl><Input type="number" step="0.01" {...field} data-testid="input-monthly-value" /></FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <FormField control={contractForm.control} name="startDate" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Início *</FormLabel>
+                        <FormControl><Input type="date" {...field} /></FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                    <FormField control={contractForm.control} name="paymentDay" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Dia Vencimento</FormLabel>
+                        <FormControl><Input type="number" min={1} max={31} {...field} /></FormControl>
+                      </FormItem>
+                    )} />
+                  </div>
+                  <FormField control={contractForm.control} name="paymentMethod" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Forma de Pagamento</FormLabel>
+                      <Select onValueChange={field.onChange} value={field.value ?? ""}>
+                        <FormControl><SelectTrigger><SelectValue placeholder="Selecionar" /></SelectTrigger></FormControl>
+                        <SelectContent>
+                          <SelectItem value="pix">PIX</SelectItem>
+                          <SelectItem value="boleto">Boleto</SelectItem>
+                          <SelectItem value="debito_automatico">Débito Automático</SelectItem>
+                          <SelectItem value="dinheiro">Dinheiro</SelectItem>
+                          <SelectItem value="transferencia">Transferência</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </FormItem>
+                  )} />
+                  <FormField control={contractForm.control} name="notes" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Observações</FormLabel>
+                      <FormControl><Textarea rows={2} {...field} /></FormControl>
+                    </FormItem>
+                  )} />
+                  <div className="flex justify-end gap-2">
+                    <Button type="button" variant="outline" onClick={() => setContractOpen(false)}>Cancelar</Button>
+                    <Button type="submit" disabled={createContract.isPending}>Criar Contrato</Button>
+                  </div>
+                </form>
+              </Form>
+            </DialogContent>
+          </Dialog>
+
+          <Dialog open={feeOpen} onOpenChange={setFeeOpen}>
+                        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+              <DialogHeader><DialogTitle>Lançar Mensalidade</DialogTitle></DialogHeader>
+              <Form {...feeForm}>
+                <form onSubmit={feeForm.handleSubmit((d) => createFee.mutate(d))} className="space-y-4">
+                  <FormField control={feeForm.control} name="contractId" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Contrato *</FormLabel>
+                      <Select onValueChange={(v) => {
+                        field.onChange(Number(v));
+                        const c = contracts.find(ct => ct.id === Number(v));
+                        if (c) {
+                          feeForm.setValue("residentId", c.residentId);
+                          feeForm.setValue("amount", c.monthlyValue ?? 0);
+                        }
+                      }} value={field.value?.toString() ?? ""}>
+                        <FormControl><SelectTrigger data-testid="select-fee-contract"><SelectValue placeholder="Selecionar contrato" /></SelectTrigger></FormControl>
+                        <SelectContent>
+                          {contracts.filter(c => c.status === "active").map((c) => (
+                            <SelectItem key={c.id} value={c.id.toString()}>
+                              {c.residentName} - {planLabel(c.plan)} ({formatCurrency(c.monthlyValue ?? 0)}/mês)
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )} />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <FormField control={feeForm.control} name="referenceMonth" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Mês Referência *</FormLabel>
+                        <FormControl><Input type="month" {...field} /></FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                    <FormField control={feeForm.control} name="dueDate" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Vencimento *</FormLabel>
+                        <FormControl><Input type="date" {...field} /></FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <FormField control={feeForm.control} name="amount" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Valor (R$)</FormLabel>
+                        <FormControl><Input type="number" step="0.01" {...field} /></FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                    <FormField control={feeForm.control} name="discount" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Desconto</FormLabel>
+                        <FormControl><Input type="number" step="0.01" {...field} /></FormControl>
+                      </FormItem>
+                    )} />
+                    <FormField control={feeForm.control} name="fine" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Multa</FormLabel>
+                        <FormControl><Input type="number" step="0.01" {...field} /></FormControl>
+                      </FormItem>
+                    )} />
+                  </div>
+                  <FormField control={feeForm.control} name="recurrenceEnabled" render={({ field }) => (
+                    <FormItem className="rounded-lg border border-border p-3">
+                      <div className="flex items-start gap-3">
+                        <FormControl>
+                          <Checkbox
+                            checked={Boolean(field.value)}
+                            onCheckedChange={(checked) => field.onChange(checked === true)}
+                            data-testid="checkbox-fee-recurrence"
+                          />
+                        </FormControl>
+                        <div className="space-y-1">
+                          <FormLabel className="m-0 cursor-pointer">Criar recorrencia</FormLabel>
+                          <p className="text-xs text-muted-foreground">
+                            Gera as próximas mensalidades automaticamente a partir do mês de referência.
+                          </p>
+                        </div>
+                      </div>
+                    </FormItem>
+                  )} />
+                  {feeRecurrenceEnabled && (
+                    <FormField control={feeForm.control} name="recurrenceMonths" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Quantidade de meses</FormLabel>
+                        <FormControl>
+                          <Input
+                            type="number"
+                            min={1}
+                            max={60}
+                            {...field}
+                            data-testid="input-fee-recurrence-months"
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                  )}
+                  <FormField control={feeForm.control} name="notes" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Observações</FormLabel>
+                      <FormControl><Textarea rows={2} {...field} /></FormControl>
+                    </FormItem>
+                  )} />
+                  <div className="flex justify-end gap-2">
+                    <Button type="button" variant="outline" onClick={() => setFeeOpen(false)}>Cancelar</Button>
+                    <Button type="submit" disabled={createFee.isPending}>
+                      {createFee.isPending ? "Lancando..." : "Lancar"}
+                    </Button>
+                  </div>
+                </form>
+              </Form>
+            </DialogContent>
+          </Dialog>
+
+          <Dialog open={payableOpen} onOpenChange={setPayableOpen}>
+                        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+              <DialogHeader><DialogTitle>Nova Conta a Pagar</DialogTitle></DialogHeader>
+              <Form {...payableForm}>
+                <form onSubmit={payableForm.handleSubmit((d) => createAccountPayable.mutate(d))} className="space-y-4">
+                  <FormField control={payableForm.control} name="title" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Descricao *</FormLabel>
+                      <FormControl><Input {...field} placeholder="Ex: Pagamento cuidadora abril/2026" data-testid="input-payable-title" /></FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )} />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <FormField control={payableForm.control} name="category" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Categoria *</FormLabel>
+                        <Select
+                          onValueChange={(v) => {
+                            field.onChange(v);
+                            if (v !== "staff") payableForm.setValue("staffId", undefined);
+                          }}
+                          value={field.value}
+                        >
+                          <FormControl><SelectTrigger><SelectValue placeholder="Selecionar categoria" /></SelectTrigger></FormControl>
+                          <SelectContent>
+                            <SelectItem value="staff">Equipe/Cuidador</SelectItem>
+                            <SelectItem value="encargos">Encargos</SelectItem>
+                            <SelectItem value="servicos">Servicos</SelectItem>
+                            <SelectItem value="outros">Outros</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                    <FormField control={payableForm.control} name="staffId" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Colaborador</FormLabel>
+                        <Select
+                          onValueChange={(v) => field.onChange(v === "none" ? undefined : Number(v))}
+                          value={field.value ? String(field.value) : "none"}
+                          disabled={payableCategory !== "staff"}
+                        >
+                          <FormControl><SelectTrigger><SelectValue placeholder="Selecionar colaborador" /></SelectTrigger></FormControl>
+                          <SelectContent>
+                            <SelectItem value="none">Não vincular</SelectItem>
+                            {staff.filter((member: any) => member.active !== false).map((member: any) => (
+                              <SelectItem key={member.id} value={String(member.id)}>{member.name}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                  </div>
+                  <FormField control={payableForm.control} name="residentId" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Paciente (opcional)</FormLabel>
+                      <Select
+                        onValueChange={(v) => field.onChange(v === "none" ? undefined : Number(v))}
+                        value={field.value ? String(field.value) : "none"}
+                      >
+                        <FormControl><SelectTrigger><SelectValue placeholder="Vincular a paciente" /></SelectTrigger></FormControl>
+                        <SelectContent>
+                          <SelectItem value="none">Não vincular</SelectItem>
+                          {residents.map((resident: any) => (
+                            <SelectItem key={resident.id} value={String(resident.id)}>{resident.name}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )} />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <FormField control={payableForm.control} name="referenceMonth" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Mes Referencia</FormLabel>
+                        <FormControl><Input type="month" {...field} value={field.value ?? ""} /></FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                    <FormField control={payableForm.control} name="dueDate" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Vencimento *</FormLabel>
+                        <FormControl><Input type="date" {...field} /></FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <FormField control={payableForm.control} name="amount" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Valor (R$) *</FormLabel>
+                        <FormControl><Input type="number" step="0.01" {...field} /></FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                    <FormField control={payableForm.control} name="discount" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Desconto</FormLabel>
+                        <FormControl><Input type="number" step="0.01" {...field} /></FormControl>
+                      </FormItem>
+                    )} />
+                    <FormField control={payableForm.control} name="extra" render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Adicional</FormLabel>
+                        <FormControl><Input type="number" step="0.01" {...field} /></FormControl>
+                      </FormItem>
+                    )} />
+                  </div>
+                  <FormField control={payableForm.control} name="paymentMethod" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Forma de Pagamento</FormLabel>
+                      <Select onValueChange={field.onChange} value={field.value ?? ""}>
+                        <FormControl><SelectTrigger><SelectValue placeholder="Selecionar" /></SelectTrigger></FormControl>
+                        <SelectContent>
+                          <SelectItem value="pix">PIX</SelectItem>
+                          <SelectItem value="boleto">Boleto</SelectItem>
+                          <SelectItem value="transferencia">Transferencia</SelectItem>
+                          <SelectItem value="dinheiro">Dinheiro</SelectItem>
+                          <SelectItem value="cartao">Cartao</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </FormItem>
+                  )} />
+                  <FormField control={payableForm.control} name="notes" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Observações</FormLabel>
+                      <FormControl><Textarea rows={2} {...field} value={field.value ?? ""} /></FormControl>
+                    </FormItem>
+                  )} />
+                  <div className="flex justify-end gap-2">
+                    <Button type="button" variant="outline" onClick={() => setPayableOpen(false)}>Cancelar</Button>
+                    <Button type="submit" disabled={createAccountPayable.isPending}>Criar Conta</Button>
+                  </div>
+                </form>
+              </Form>
+            </DialogContent>
+          </Dialog>
+
       {confirmDialog}
     </div>
   );

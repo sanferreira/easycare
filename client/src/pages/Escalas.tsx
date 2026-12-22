@@ -5,14 +5,13 @@ import {
   startOfWeek, endOfWeek, isSameMonth, isToday, isSameDay, differenceInCalendarDays,
 } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
 import {
   ChevronLeft, ChevronRight, Plus, X, Clock,
   CalendarDays, AlertCircle, Sun, Moon, Timer, ClipboardList, Pencil, RotateCw
 } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useResidents } from "@/hooks/use-residents";
@@ -649,14 +648,6 @@ export default function Escalas() {
     start: startOfWeek(monthStart, { weekStartsOn: 0 }),
     end: endOfWeek(monthEnd, { weekStartsOn: 0 }),
   });
-  const calendarWeeks = useMemo(() => {
-    const weeks: Date[][] = [];
-    for (let index = 0; index < calendarDays.length; index += 7) {
-      weeks.push(calendarDays.slice(index, index + 7));
-    }
-    return weeks;
-  }, [calendarDays]);
-
   const filteredShifts = useMemo(() => {
     if (filterStaff === "all") return shifts;
     return shifts.filter((s) => s.staffId === Number(filterStaff));
@@ -669,6 +660,26 @@ export default function Escalas() {
     const shiftEnd = new Date(s.endTime);
     return shiftStart <= dayEnd && shiftEnd >= dayStart;
   };
+
+  const calendarWeeks = useMemo(() => {
+    const weeks: Date[][] = [];
+    for (let index = 0; index < calendarDays.length; index += 7) {
+      weeks.push(calendarDays.slice(index, index + 7));
+    }
+    return weeks;
+  }, [calendarDays]);
+
+  const shiftsByDay = useMemo(() => {
+    const map = new Map<string, ShiftWithDetails[]>();
+    for (const day of calendarDays) {
+      const key = format(day, "yyyy-MM-dd");
+      const dayShifts = filteredShifts
+        .filter((shift) => shiftTouchesDay(shift, day))
+        .sort(compareShiftByStartThenName);
+      map.set(key, dayShifts);
+    }
+    return map;
+  }, [calendarDays, filteredShifts]);
 
   const weekLayouts = useMemo(() => {
     return calendarWeeks.map((weekDays) => {
@@ -687,19 +698,13 @@ export default function Escalas() {
             visibleStart.getFullYear(),
             visibleStart.getMonth(),
             visibleStart.getDate(),
-            0,
-            0,
-            0,
-            0,
+            0, 0, 0, 0,
           );
           const visibleEndDay = new Date(
             visibleEnd.getFullYear(),
             visibleEnd.getMonth(),
             visibleEnd.getDate(),
-            0,
-            0,
-            0,
-            0,
+            0, 0, 0, 0,
           );
 
           const startCol = Math.max(0, Math.min(6, differenceInCalendarDays(visibleStartDay, weekStart)));
@@ -710,6 +715,7 @@ export default function Escalas() {
             startCol,
             endCol,
             span: endCol - startCol,
+            crossesMidnight: !isSameDay(shiftStart, shiftEnd),
             visibleStartMs: visibleStart.getTime(),
             shiftStartMs: shiftStart.getTime(),
           };
@@ -719,13 +725,17 @@ export default function Escalas() {
           startCol: number;
           endCol: number;
           span: number;
+          crossesMidnight: boolean;
           visibleStartMs: number;
           shiftStartMs: number;
         } => !!item)
         .sort((a, b) => {
           if (a.startCol !== b.startCol) return a.startCol - b.startCol;
           if (a.visibleStartMs !== b.visibleStartMs) return a.visibleStartMs - b.visibleStartMs;
-          const byName = normalizeStaffName(a.shift.staffName).localeCompare(normalizeStaffName(b.shift.staffName), "pt-BR");
+          const byName = normalizeStaffName(a.shift.staffName).localeCompare(
+            normalizeStaffName(b.shift.staffName),
+            "pt-BR",
+          );
           if (byName !== 0) return byName;
           if (a.span !== b.span) return b.span - a.span;
           return a.shiftStartMs - b.shiftStartMs;
@@ -749,10 +759,7 @@ export default function Escalas() {
           occupancy[rowIndex][col] = true;
         }
 
-        return {
-          ...candidate,
-          row: rowIndex,
-        };
+        return { ...candidate, row: rowIndex };
       });
 
       return {
@@ -848,173 +855,308 @@ export default function Escalas() {
   }
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground font-display">Escalas</h1>
-          <p className="text-muted-foreground mt-1">Plantões e escalas de trabalho da equipe</p>
-        </div>
-        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
-          <Button
-            variant="outline"
-            onClick={() => generateMonthMutation.mutate({ clearGenerated: false })}
-            disabled={!canEditEscalas || generateMonthMutation.isPending}
-            data-testid="button-generate-month"
-            className="w-full sm:w-auto gap-2"
-          >
-            <RotateCw className={`h-4 w-4 ${generateMonthMutation.isPending ? "animate-spin" : ""}`} />
-            {generateMonthMutation.isPending ? "Gerando..." : "Gerar Agenda do Mês"}
-          </Button>
-          <Button
-            variant="outline"
-            onClick={() => setRegenerateMonthOpen(true)}
-            disabled={!canEditEscalas || generateMonthMutation.isPending}
-            data-testid="button-regenerate-month"
-            className="w-full sm:w-auto gap-2"
-          >
-            <RotateCw className={`h-4 w-4 ${generateMonthMutation.isPending ? "animate-spin" : ""}`} />
-            Regenerar mês
-          </Button>
-          <Button onClick={() => openCreate()} data-testid="button-add-shift" className="w-full sm:w-auto gap-2 shrink-0" disabled={!canEditEscalas}>
-            <Plus className="h-4 w-4" />
-            Novo Plantão
-          </Button>
+    <div className="space-y-6 pb-8">
+      <div className="relative overflow-hidden rounded-3xl border border-border/50 bg-gradient-to-br from-card via-card to-muted/30 px-5 py-5 sm:px-6 sm:py-6">
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,hsl(var(--primary)/0.08),transparent_55%)]" />
+        <div className="relative flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+          <div className="space-y-1.5">
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-border/60 bg-background/70 px-2.5 py-1 text-[11px] font-medium text-muted-foreground backdrop-blur">
+              Operação da equipe
+            </div>
+            <h1
+              className="text-3xl font-semibold tracking-tight text-foreground"
+              style={{ fontFamily: "var(--font-display)" }}
+            >
+              Escalas
+            </h1>
+            <p className="max-w-xl text-sm text-muted-foreground">
+              Plantões e escalas de trabalho da equipe.
+            </p>
+          </div>
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
+            <Button
+              variant="outline"
+              onClick={() => generateMonthMutation.mutate({ clearGenerated: false })}
+              disabled={!canEditEscalas || generateMonthMutation.isPending}
+              data-testid="button-generate-month"
+              className="w-full gap-2 sm:w-auto"
+            >
+              <RotateCw className={`h-4 w-4 ${generateMonthMutation.isPending ? "animate-spin" : ""}`} />
+              {generateMonthMutation.isPending ? "Gerando..." : "Gerar agenda do mês"}
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => setRegenerateMonthOpen(true)}
+              disabled={!canEditEscalas || generateMonthMutation.isPending}
+              data-testid="button-regenerate-month"
+              className="w-full gap-2 sm:w-auto"
+            >
+              <RotateCw className={`h-4 w-4 ${generateMonthMutation.isPending ? "animate-spin" : ""}`} />
+              Regenerar mês
+            </Button>
+            <Button
+              onClick={() => openCreate()}
+              data-testid="button-add-shift"
+              className="w-full shrink-0 gap-2 shadow-lg shadow-primary/20 sm:w-auto"
+              disabled={!canEditEscalas}
+            >
+              <Plus className="h-4 w-4" />
+              Novo plantão
+            </Button>
+          </div>
         </div>
       </div>
 
-      {/* Stats row */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-        <div className="rounded-xl border border-border bg-card px-4 py-3">
-          <p className="text-xs text-muted-foreground">Plantões este mês</p>
-          <p className="text-2xl font-bold text-foreground mt-0.5">{monthShiftCount}</p>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="rounded-2xl border border-border/60 bg-card/80 px-4 py-4">
+          <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Plantões este mês</p>
+          <p className="mt-2 text-2xl font-semibold tracking-tight text-foreground" style={{ fontFamily: "var(--font-display)" }}>{monthShiftCount}</p>
         </div>
-        <div className={`rounded-xl border px-4 py-3 ${activeCount > 0 ? "border-green-300 bg-green-50 dark:bg-green-950/20" : "border-border bg-card"}`}>
-          <p className="text-xs text-muted-foreground">Em andamento agora</p>
-          <p className={`text-2xl font-bold mt-0.5 ${activeCount > 0 ? "text-green-700 dark:text-green-400" : "text-foreground"}`}>{activeCount}</p>
+        <div className={`rounded-2xl border px-4 py-4 ${activeCount > 0 ? "border-green-300 bg-green-50 dark:bg-green-950/20" : "border-border/60 bg-card/80"}`}>
+          <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Em andamento agora</p>
+          <p className={`mt-2 text-2xl font-semibold tracking-tight ${activeCount > 0 ? "text-green-700 dark:text-green-400" : "text-foreground"}`} style={{ fontFamily: "var(--font-display)" }}>{activeCount}</p>
         </div>
-        {(["12h_manha", "12h_noite"] as ShiftType[]).map(type => {
+        {(["12h_manha", "12h_noite"] as ShiftType[]).map((type) => {
           const meta = SHIFT_TYPES[type];
           const count = shifts.filter((s) => s.shiftType === type).length;
           return (
-            <div key={type} className={`rounded-xl border px-4 py-3 ${meta.bg} ${meta.border} border`}>
-              <p className={`text-xs ${meta.text} opacity-80`}>{meta.label}</p>
-              <p className={`text-2xl font-bold mt-0.5 ${meta.text}`}>{count}</p>
+            <div key={type} className={`rounded-2xl border px-4 py-4 ${meta.bg} ${meta.border}`}>
+              <p className={`text-[11px] font-medium uppercase tracking-[0.08em] opacity-80 ${meta.text}`}>{meta.label}</p>
+              <p className={`mt-2 text-2xl font-semibold tracking-tight ${meta.text}`} style={{ fontFamily: "var(--font-display)" }}>{count}</p>
             </div>
           );
         })}
       </div>
 
-      {/* Legend */}
-      <div className="flex flex-wrap gap-2 items-center">
-        <span className="text-xs text-muted-foreground font-medium">Tipos:</span>
-        {Object.entries(SHIFT_TYPES).map(([key, meta]) => {
-          const Icon = meta.icon;
-          return (
-            <span key={key} className={`flex items-center gap-1 text-xs px-2 py-0.5 rounded-full ${meta.bg} ${meta.text} border ${meta.border}`}>
-              <Icon className="h-3 w-3" />
-              {meta.label}
-            </span>
-          );
-        })}
-      </div>
-
-      {/* Filter */}
-      <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:gap-3">
-        <Label className="text-sm font-medium shrink-0">Ver cuidador:</Label>
-        <Select value={filterStaff} onValueChange={setFilterStaff}>
-          <SelectTrigger className="w-full sm:w-56" data-testid="select-staff-filter">
-            <SelectValue placeholder="Toda equipe" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Toda equipe</SelectItem>
-            {staff.map((s) => (
-              <SelectItem key={s.id} value={String(s.id)}>{s.name}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+      <div className="flex flex-col gap-3 rounded-2xl border border-border/60 bg-card p-3 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-medium text-muted-foreground">Tipos:</span>
+          {Object.entries(SHIFT_TYPES).map(([key, meta]) => {
+            const Icon = meta.icon;
+            return (
+              <span key={key} className={`flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs ${meta.bg} ${meta.text} ${meta.border}`}>
+                <Icon className="h-3 w-3" />
+                {meta.label}
+              </span>
+            );
+          })}
+        </div>
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+          <Label className="shrink-0 text-sm font-medium">Ver cuidador</Label>
+          <Select value={filterStaff} onValueChange={setFilterStaff}>
+            <SelectTrigger className="w-full sm:w-56" data-testid="select-staff-filter">
+              <SelectValue placeholder="Toda equipe" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Toda equipe</SelectItem>
+              {staff.map((s) => (
+                <SelectItem key={s.id} value={String(s.id)}>{s.name}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
       </div>
 
       {/* Calendar + Detail */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Calendar */}
-        <Card className="lg:col-span-2">
-          <CardHeader className="flex flex-col gap-3 pb-4 sm:flex-row sm:items-center sm:justify-between">
-            <CardTitle className="text-base capitalize">
-              {format(currentDate, "MMMM 'de' yyyy", { locale: ptBR })}
-            </CardTitle>
-            <div className="flex w-full gap-1 sm:w-auto">
-              <Button variant="ghost" size="icon" className="h-8 w-8"
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 lg:gap-5">
+        <div className="overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm lg:col-span-2">
+          <div className="flex flex-col gap-3 border-b border-border/70 px-3 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-4">
+            <div className="min-w-0">
+              <h2
+                className="truncate text-base font-semibold capitalize tracking-tight text-foreground sm:text-lg"
+                style={{ fontFamily: "var(--font-display)" }}
+              >
+                {format(currentDate, "MMMM 'de' yyyy", { locale: ptBR })}
+              </h2>
+              <p className="text-[11px] text-muted-foreground sm:text-xs">
+                {monthShiftCount} plantão{monthShiftCount === 1 ? "" : "ões"} no mês
+                {activeCount > 0 ? ` · ${activeCount} em andamento` : ""}
+              </p>
+            </div>
+            <div className="flex w-full items-center gap-1 sm:w-auto">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 rounded-lg"
                 onClick={() => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() - 1))}
-                data-testid="button-prev-month">
+                data-testid="button-prev-month"
+              >
                 <ChevronLeft className="h-4 w-4" />
               </Button>
-              <Button variant="outline" size="sm" className="h-8 flex-1 text-xs sm:flex-none"
-                onClick={() => { setCurrentDate(new Date()); setSelectedDay(new Date()); }}
-                data-testid="button-today">
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 flex-1 rounded-lg text-xs sm:flex-none"
+                onClick={() => {
+                  setCurrentDate(new Date());
+                  setSelectedDay(new Date());
+                }}
+                data-testid="button-today"
+              >
                 Hoje
               </Button>
-              <Button variant="ghost" size="icon" className="h-8 w-8"
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 rounded-lg"
                 onClick={() => setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1))}
-                data-testid="button-next-month">
+                data-testid="button-next-month"
+              >
                 <ChevronRight className="h-4 w-4" />
               </Button>
             </div>
-          </CardHeader>
-          <CardContent className="pt-0">
+          </div>
+
+          <div className="p-2 sm:p-3">
             {shiftsLoading ? (
-              <div className="text-center py-12 text-muted-foreground text-sm">Carregando escalas...</div>
+              <div className="py-16 text-center text-sm text-muted-foreground">Carregando escalas...</div>
             ) : (
               <div className="overflow-x-auto">
-                <div className="min-w-[720px]">
-                  <div className="grid grid-cols-7 mb-1">
-                    {["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sab"].map((d) => (
-                      <div key={d} className="text-center text-xs font-semibold text-muted-foreground py-2">{d}</div>
+                <div className="min-w-[680px]">
+                  <div className="mb-1.5 grid grid-cols-7">
+                    {["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"].map((d) => (
+                      <div
+                        key={d}
+                        className="py-1.5 text-center text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground"
+                      >
+                        {d}
+                      </div>
                     ))}
                   </div>
-                  <div className="rounded-xl overflow-hidden border border-border/50 bg-border/50">
+
+                  <div className="space-y-1">
                     {weekLayouts.map((week, weekIndex) => {
-                      const barsHeight = week.rowCount > 0 ? (week.rowCount * 22) + 2 : 0;
-                      const weekCellHeight = 86 + barsHeight;
+                      const barRowH = 24;
+                      const barsHeight = week.rowCount > 0 ? week.rowCount * barRowH + 4 : 0;
+                      // Altura pelo conteúdo: cabeçalho do dia + barras (expande só quando lotado)
+                      const weekCellHeight = 44 + Math.max(barsHeight, 28);
                       return (
-                        <div key={`week-${weekIndex}`} className={weekIndex > 0 ? "border-t border-border/50" : ""}>
-                          <div className="relative bg-border/50">
-                            <div className="grid grid-cols-7 gap-px">
-                              {week.weekDays.map((day, dayIndex) => {
+                        <div
+                          key={`week-${weekIndex}`}
+                          className="overflow-hidden rounded-xl border border-border/60 bg-border/40"
+                        >
+                          <div className="relative">
+                            <div className="grid grid-cols-7 divide-x divide-border/50">
+                              {week.weekDays.map((day) => {
+                                const key = format(day, "yyyy-MM-dd");
+                                const dayShifts = shiftsByDay.get(key) ?? [];
                                 const inMonth = isSameMonth(day, currentDate);
                                 const isCurrentDay = isToday(day);
                                 const isSelected = isSameDay(day, selectedDay);
+
                                 return (
-                                  <div
-                                    key={dayIndex}
-                                    onClick={() => setSelectedDay(day)}
-                                    className={`p-1.5 cursor-pointer transition-colors
-                                      ${inMonth ? "bg-background hover:bg-muted/50" : "bg-muted/20 hover:bg-muted/30"}
-                                      ${isSelected ? "ring-2 ring-primary ring-inset" : ""}
-                                      ${isCurrentDay && !isSelected ? "bg-primary/5" : ""}
-                                    `}
+                                  <button
+                                    key={key}
+                                    type="button"
+                                    onClick={() => {
+                                      const alreadySelected = isSameDay(day, selectedDay);
+                                      setSelectedDay(day);
+                                      if (!canEditEscalas || !inMonth) return;
+                                      // Dia vazio: um clique já abre o cadastro.
+                                      // Dia com plantões: segundo clique (ou o +) adiciona outro.
+                                      if (dayShifts.length === 0 || alreadySelected) {
+                                        openCreate(day);
+                                      }
+                                    }}
+                                    className={cn(
+                                      "group flex flex-col p-1.5 text-left transition-colors",
+                                      inMonth ? "bg-background hover:bg-primary/[0.03]" : "bg-muted/25 hover:bg-muted/35",
+                                      isSelected && "bg-primary/[0.07] ring-2 ring-inset ring-primary/40",
+                                      isCurrentDay && !isSelected && "bg-primary/[0.03]",
+                                    )}
                                     style={{ minHeight: `${weekCellHeight}px` }}
-                                    data-testid={`calendar-day-${format(day, "yyyy-MM-dd")}`}
+                                    title={
+                                      canEditEscalas && inMonth
+                                        ? dayShifts.length === 0
+                                          ? "Clique para adicionar plantão"
+                                          : isSelected
+                                            ? "Clique de novo para adicionar plantão"
+                                            : "Clique para ver o dia"
+                                        : undefined
+                                    }
+                                    data-testid={`calendar-day-${key}`}
                                   >
-                                    <div className={`w-6 h-6 flex items-center justify-center rounded-full mb-1 font-medium text-xs
-                                      ${isCurrentDay ? "bg-primary text-primary-foreground" : ""}
-                                      ${!inMonth ? "text-muted-foreground/50" : "text-foreground"}
-                                    `}>
-                                      {format(day, "d")}
+                                    <div className="relative z-10 flex items-center justify-between gap-1">
+                                      <span
+                                        className={cn(
+                                          "flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold",
+                                          isCurrentDay && "bg-primary text-primary-foreground",
+                                          !isCurrentDay && inMonth && "text-foreground",
+                                          !inMonth && "text-muted-foreground/50",
+                                        )}
+                                      >
+                                        {format(day, "d")}
+                                      </span>
+                                      <span className="flex items-center gap-0.5">
+                                        {dayShifts.length > 0 ? (
+                                          <span className="rounded-md bg-muted/80 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                                            {dayShifts.length}
+                                          </span>
+                                        ) : null}
+                                        {inMonth && canEditEscalas ? (
+                                          <span
+                                            role="button"
+                                            tabIndex={0}
+                                            aria-label={`Adicionar plantão em ${format(day, "dd/MM")}`}
+                                            className={cn(
+                                              "inline-flex h-5 w-5 items-center justify-center rounded-md text-muted-foreground transition-colors",
+                                              "hover:bg-primary/10 hover:text-primary",
+                                              dayShifts.length === 0
+                                                ? "opacity-70 group-hover:opacity-100"
+                                                : "opacity-0 group-hover:opacity-100 focus:opacity-100",
+                                            )}
+                                            onClick={(event) => {
+                                              event.preventDefault();
+                                              event.stopPropagation();
+                                              setSelectedDay(day);
+                                              openCreate(day);
+                                            }}
+                                            onKeyDown={(event) => {
+                                              if (event.key === "Enter" || event.key === " ") {
+                                                event.preventDefault();
+                                                event.stopPropagation();
+                                                setSelectedDay(day);
+                                                openCreate(day);
+                                              }
+                                            }}
+                                          >
+                                            <Plus className="h-3 w-3" />
+                                          </span>
+                                        ) : null}
+                                      </span>
                                     </div>
-                                  </div>
+                                  </button>
                                 );
                               })}
                             </div>
 
                             {week.segments.length > 0 && (
-                              <div className="absolute left-1 right-1 top-8 pointer-events-none" style={{ height: `${barsHeight}px` }}>
-                                {week.segments.map(({ shift, startCol, endCol, row }) => {
+                              <div
+                                className="pointer-events-none absolute inset-x-0 top-9 z-20 px-0.5"
+                                style={{ height: `${barsHeight}px` }}
+                              >
+                                {week.segments.map(({ shift, startCol, endCol, row, crossesMidnight, span }) => {
                                   const meta = SHIFT_TYPES[shift.shiftType as ShiftType] ?? SHIFT_TYPES.avulso;
                                   const colorIdx = staffColorMap[shift.staffId] ?? 0;
                                   const staffColor = STAFF_COLORS[colorIdx];
                                   const leftPercent = (startCol / 7) * 100;
                                   const widthPercent = ((endCol - startCol + 1) / 7) * 100;
+                                  const isActive =
+                                    now >= new Date(shift.startTime) && now <= new Date(shift.endTime);
+                                  const continuesLeft = startCol === 0 && new Date(shift.startTime) < week.weekDays[0];
+                                  const continuesRight =
+                                    endCol === 6 &&
+                                    new Date(shift.endTime) >
+                                      new Date(
+                                        week.weekDays[6].getFullYear(),
+                                        week.weekDays[6].getMonth(),
+                                        week.weekDays[6].getDate(),
+                                        23,
+                                        59,
+                                        59,
+                                        999,
+                                      );
+
                                   return (
                                     <button
                                       key={`${shift.id}-${weekIndex}-${row}-${startCol}-${endCol}`}
@@ -1023,17 +1165,32 @@ export default function Escalas() {
                                         event.stopPropagation();
                                         setSelectedDay(new Date(shift.startTime));
                                       }}
-                                      className={`absolute h-5 rounded px-1.5 leading-none truncate text-[10px] font-medium text-left border border-border/40 pointer-events-auto ${staffColor.light}`}
+                                      className={cn(
+                                        "pointer-events-auto absolute flex h-5 items-center gap-1 overflow-hidden border px-1.5 text-left text-[10px] font-medium leading-none shadow-sm transition hover:brightness-[0.98]",
+                                        staffColor.light,
+                                        meta.border,
+                                        isActive && "ring-1 ring-emerald-400/70",
+                                        continuesLeft ? "rounded-l-none border-l-0" : "rounded-l-md",
+                                        continuesRight || span > 0 ? "rounded-r-md" : "rounded-r-md",
+                                        span > 0 && "shadow-[0_1px_0_rgba(15,23,42,0.04)]",
+                                      )}
                                       style={{
-                                        top: `${row * 22}px`,
-                                        left: `${leftPercent}%`,
-                                        width: `${widthPercent}%`,
+                                        top: `${row * barRowH}px`,
+                                        left: `calc(${leftPercent}% + 2px)`,
+                                        width: `calc(${widthPercent}% - 4px)`,
                                       }}
-                                      title={`${shift.staffName} - ${meta.label}${shift.residentName ? ` - ${shift.residentName}` : ""}`}
+                                      title={`${shift.staffName} · ${meta.label}${
+                                        crossesMidnight || span > 0 ? " · atravessa dia" : ""
+                                      }${shift.residentName ? ` · ${shift.residentName}` : ""}`}
                                       data-testid={`shift-pill-${shift.id}`}
                                     >
-                                      {shift.staffName?.split(" ")[0]} - {meta.short}
-                                      {shift.residentName ? ` / ${shift.residentName.split(" ")[0]}` : ""}
+                                      <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", staffColor.pill)} />
+                                      <span className="truncate">
+                                        {shift.staffName?.split(" ")[0]} · {meta.short}
+                                        {(crossesMidnight || span > 0) && (
+                                          <span className="opacity-70"> →</span>
+                                        )}
+                                      </span>
                                     </button>
                                   );
                                 })}
@@ -1047,153 +1204,176 @@ export default function Escalas() {
                 </div>
               </div>
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </div>
 
-        {/* Day Detail Panel */}
         <div className="space-y-4">
-          <Card>
-            <CardHeader className="pb-3">
-              <div className="flex items-start justify-between gap-2">
+          <div className="overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm">
+            <div className="flex items-start justify-between gap-2 border-b border-border/70 px-3 py-2.5 sm:px-4">
+              <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <CalendarDays className="h-4 w-4 text-primary" />
-                  <CardTitle className="text-base">
+                  <h3 className="text-sm font-semibold text-foreground">
                     {isToday(selectedDay) ? "Hoje" : format(selectedDay, "d 'de' MMMM", { locale: ptBR })}
-                  </CardTitle>
+                  </h3>
                 </div>
-                <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-primary"
-                  onClick={() => openCreate(selectedDay)} data-testid="button-add-shift-day" disabled={!canEditEscalas}>
-                  <Plus className="h-4 w-4" />
-                </Button>
+                <p className="mt-0.5 pl-6 text-[11px] capitalize text-muted-foreground">
+                  {format(selectedDay, "EEEE", { locale: ptBR })}
+                </p>
               </div>
-              <p className="text-xs text-muted-foreground capitalize pl-6">
-                {format(selectedDay, "EEEE", { locale: ptBR })}
-              </p>
-            </CardHeader>
-            <CardContent className="pt-0">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 rounded-lg text-muted-foreground hover:text-primary"
+                onClick={() => openCreate(selectedDay)}
+                data-testid="button-add-shift-day"
+                disabled={!canEditEscalas}
+              >
+                <Plus className="h-4 w-4" />
+              </Button>
+            </div>
+
+            <div className="p-3 sm:p-4">
               {selectedDayShifts.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-10 gap-3 text-center">
-                  <AlertCircle className="h-8 w-8 text-muted-foreground/30" />
-                  <p className="text-sm text-muted-foreground">Nenhum plantão neste dia</p>
-                  <Button variant="outline" size="sm" className="w-full sm:w-auto gap-1 text-xs"
-                    onClick={() => openCreate(selectedDay)} disabled={!canEditEscalas}>
-                    <Plus className="h-3 w-3" />
+                <div className="flex flex-col items-center justify-center gap-3 py-10 text-center">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-muted text-muted-foreground">
+                    <AlertCircle className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-medium text-foreground">Nenhum plantão neste dia</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">Toque duas vezes no dia ou use o botão abaixo.</p>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-8 gap-1.5 rounded-lg text-xs"
+                    onClick={() => openCreate(selectedDay)}
+                    disabled={!canEditEscalas}
+                  >
+                    <Plus className="h-3.5 w-3.5" />
                     Adicionar plantão
                   </Button>
                 </div>
               ) : (
-                <div className="space-y-3">
-                  <p className="text-xs text-muted-foreground">
-                    {selectedDayShifts.length} plantão{selectedDayShifts.length > 1 ? "oes" : ""} agendado{selectedDayShifts.length > 1 ? "s" : ""}
+                <div className="space-y-2.5">
+                  <p className="text-[11px] text-muted-foreground">
+                    {selectedDayShifts.length} plantão{selectedDayShifts.length === 1 ? "" : "ões"} agendado
+                    {selectedDayShifts.length === 1 ? "" : "s"}
                   </p>
-                  {selectedDayShifts.map((shift, i) => {
+                  {selectedDayShifts.map((shift) => {
                     const colorIdx = staffColorMap[shift.staffId] ?? 0;
                     const staffColor = STAFF_COLORS[colorIdx];
                     const isActive = now >= new Date(shift.startTime) && now <= new Date(shift.endTime);
 
                     return (
-                      <div key={shift.id}>
-                        {i > 0 && <Separator className="my-3" />}
-                        <div className="space-y-2" data-testid={`shift-detail-${shift.id}`}>
-                          <div className="flex items-start justify-between gap-2">
-                            <ShiftTypeBadge type={shift.shiftType || "avulso"} />
-                            {canEditEscalas && (
-                              <div className="flex flex-wrap items-center justify-end gap-1 shrink-0">
+                      <div
+                        key={shift.id}
+                        className="rounded-xl border border-border/60 bg-muted/10 p-3 transition-colors hover:bg-muted/20"
+                        data-testid={`shift-detail-${shift.id}`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <ShiftTypeBadge type={shift.shiftType || "avulso"} />
+                          {canEditEscalas && (
+                            <div className="flex flex-wrap items-center justify-end gap-1">
+                              <button
+                                onClick={() => openEdit(shift)}
+                                className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary"
+                                data-testid={`button-edit-shift-${shift.id}`}
+                                title="Editar plantão"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                              {isAutoMonthShift(shift) && (
                                 <button
-                                  onClick={() => openEdit(shift)}
-                                  className="text-muted-foreground hover:text-primary transition-colors p-0.5"
-                                  data-testid={`button-edit-shift-${shift.id}`}
-                                  title="Editar plantão"
+                                  onClick={() => setShiftToExclude(shift)}
+                                  className="inline-flex items-center gap-1 rounded-md border border-amber-300/70 bg-amber-100/80 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 transition-colors hover:bg-amber-200 dark:border-amber-700/60 dark:bg-amber-900/20 dark:text-amber-300"
+                                  data-testid={`button-exclude-day-shift-${shift.id}`}
+                                  title="Dispensar apenas este dia da recorrência"
+                                  disabled={excludeSingleDayMutation.isPending}
                                 >
-                                  <Pencil className="h-3.5 w-3.5" />
+                                  <AlertCircle className="h-3 w-3" />
+                                  Dispensar
                                 </button>
-                                {isAutoMonthShift(shift) && (
-                                  <button
-                                    onClick={() => setShiftToExclude(shift)}
-                                    className="inline-flex items-center gap-1 text-amber-700 bg-amber-100/80 border border-amber-300/70 hover:bg-amber-200 hover:text-amber-800 dark:text-amber-300 dark:bg-amber-900/20 dark:border-amber-700/60 dark:hover:bg-amber-900/35 transition-colors px-1.5 py-0.5 text-[10px] font-semibold rounded"
-                                    data-testid={`button-exclude-day-shift-${shift.id}`}
-                                    title="Dispensar apenas este dia da recorrencia"
-                                    disabled={excludeSingleDayMutation.isPending}
-                                  >
-                                    <AlertCircle className="h-3 w-3" />
-                                    Dispensar
-                                  </button>
-                                )}
-                                <button
-                                  onClick={() => deleteShiftMutation.mutate(shift.id)}
-                                  className="text-muted-foreground hover:text-destructive transition-colors p-0.5"
-                                  data-testid={`button-delete-shift-${shift.id}`}
-                                  title="Remover plantão"
-                                >
-                                  <X className="h-3.5 w-3.5" />
-                                </button>
-                              </div>
-                            )}
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-2">
-                            <div className={`h-2 w-2 rounded-full shrink-0 ${staffColor.pill}`} />
-                            <div>
-                              <p className="text-sm font-semibold leading-tight">{shift.staffName}</p>
-                              {shift.staffRole && (
-                                <p className="text-xs text-muted-foreground">{shift.staffRole}</p>
                               )}
-                              {shift.residentName && (
-                                <p className="text-xs text-muted-foreground">Paciente: {shift.residentName}</p>
-                              )}
+                              <button
+                                onClick={() => deleteShiftMutation.mutate(shift.id)}
+                                className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+                                data-testid={`button-delete-shift-${shift.id}`}
+                                title="Remover plantão"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
                             </div>
-                            {isActive && (
-                              <Badge className="sm:ml-auto bg-green-500 text-white text-[10px] px-1.5">Em andamento</Badge>
-                            )}
-                          </div>
-
-                          <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                            <Clock className="h-3.5 w-3.5 shrink-0" />
-                            <span>
-                              {format(new Date(shift.startTime), "HH:mm")} - {format(new Date(shift.endTime), "HH:mm")}
-                              {!isSameDay(new Date(shift.startTime), new Date(shift.endTime)) && (
-                                <span className="ml-1 text-muted-foreground/60">(+1 dia)</span>
-                              )}
-                            </span>
-                          </div>
-
-                          {shift.notes && (
-                            <p className="text-xs text-muted-foreground bg-muted/50 rounded px-2 py-1.5 italic leading-relaxed">
-                              {shift.notes}
-                            </p>
                           )}
                         </div>
+
+                        <div className="mt-2.5 flex items-start gap-2">
+                          <span className={cn("mt-1.5 h-2 w-2 shrink-0 rounded-full", staffColor.pill)} />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <p className="text-sm font-semibold leading-tight text-foreground">{shift.staffName}</p>
+                              {isActive && (
+                                <Badge className="h-5 rounded-md bg-emerald-500 px-1.5 text-[10px] text-white hover:bg-emerald-500">
+                                  Em andamento
+                                </Badge>
+                              )}
+                            </div>
+                            {shift.staffRole && (
+                              <p className="text-[11px] text-muted-foreground">{shift.staffRole}</p>
+                            )}
+                            {shift.residentName && (
+                              <p className="text-[11px] text-muted-foreground">Paciente: {shift.residentName}</p>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="mt-2 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                          <Clock className="h-3.5 w-3.5 shrink-0" />
+                          <span>
+                            {format(new Date(shift.startTime), "HH:mm")} – {format(new Date(shift.endTime), "HH:mm")}
+                            {!isSameDay(new Date(shift.startTime), new Date(shift.endTime)) && (
+                              <span className="ml-1 opacity-70">(+1 dia)</span>
+                            )}
+                          </span>
+                        </div>
+
+                        {shift.notes && (
+                          <p className="mt-2 rounded-lg bg-muted/50 px-2 py-1.5 text-[11px] leading-relaxed text-muted-foreground">
+                            {shift.notes}
+                          </p>
+                        )}
                       </div>
                     );
                   })}
                 </div>
               )}
-            </CardContent>
-          </Card>
+            </div>
+          </div>
 
-          {/* Staff legend */}
           {staff.length > 0 && (
-            <Card>
-              <CardContent className="pt-4 pb-4">
-                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">Equipe</p>
-                <div className="space-y-2">
-                  {staff.map((s: any, i: number) => {
-                    const color = STAFF_COLORS[i % STAFF_COLORS.length];
-                    const monthCount = shifts.filter((sh) => sh.staffId === s.id).length;
-                    return (
-                      <div key={s.id} className="flex items-center gap-2.5">
-                        <div className={`h-2.5 w-2.5 rounded-full shrink-0 ${color.pill}`} />
-                        <div className="flex-1 min-w-0">
-                          <p className="text-xs font-medium truncate">{s.name}</p>
-                          <p className="text-[10px] text-muted-foreground">{s.role}</p>
-                        </div>
-                        <span className="text-[10px] text-muted-foreground shrink-0">{monthCount}p</span>
+            <div className="overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm">
+              <div className="border-b border-border/70 px-3 py-2.5 sm:px-4">
+                <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground">Equipe</p>
+              </div>
+              <div className="divide-y divide-border/50">
+                {staff.map((s: any, i: number) => {
+                  const color = STAFF_COLORS[i % STAFF_COLORS.length];
+                  const monthCount = shifts.filter((sh) => sh.staffId === s.id).length;
+                  return (
+                    <div key={s.id} className="flex items-center gap-2.5 px-3 py-2.5 sm:px-4">
+                      <span className={cn("h-2.5 w-2.5 shrink-0 rounded-full", color.pill)} />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs font-medium text-foreground">{s.name}</p>
+                        <p className="truncate text-[10px] text-muted-foreground">{s.role}</p>
                       </div>
-                    );
-                  })}
-                </div>
-              </CardContent>
-            </Card>
+                      <span className="rounded-md bg-muted/60 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                        {monthCount}p
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
           )}
         </div>
       </div>

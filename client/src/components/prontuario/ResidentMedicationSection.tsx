@@ -658,44 +658,58 @@ export function ResidentMedicationSection({
   return (
     <div className="space-y-4">
       {!canEdit ? (
-        <div className="rounded-lg border border-dashed border-muted-foreground/40 px-4 py-3 text-xs text-muted-foreground">
+        <div className="rounded-xl border border-dashed border-border/70 bg-muted/20 px-4 py-3 text-xs text-muted-foreground">
           Modo somente leitura para este perfil.
         </div>
       ) : null}
 
       <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as MedicationSectionTab)} className="space-y-4">
-        <TabsList className="grid h-auto w-full grid-cols-1 rounded-lg border border-border/70 bg-muted/60 p-1 shadow-sm sm:grid-cols-3">
-          <TabsTrigger value="medicações" className="h-10 font-semibold">Medicações</TabsTrigger>
-          <TabsTrigger value="agenda" className="h-10 font-semibold">Agenda de doses</TabsTrigger>
-          <TabsTrigger value="historico" className="h-10 font-semibold">Historico</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="medicações" className="space-y-3">
-          {canEdit ? (
-            <div className="flex justify-end">
-              <Button size="sm" onClick={openCreateMedication}>
-                <Plus className="h-4 w-4 mr-1" />
-                Nova Medicação
-              </Button>
+        <div className="overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm">
+          <div className="flex flex-col gap-3 border-b border-border/70 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:px-4">
+            <div className="min-w-0">
+              <h2 className="text-sm font-semibold text-foreground">Medicações</h2>
+              <p className="text-[11px] text-muted-foreground">Prescrições, agenda de doses e histórico</p>
             </div>
-          ) : null}
+            {canEdit && activeTab === "medicações" ? (
+              <Button size="sm" className="h-8 gap-1.5 rounded-lg" onClick={openCreateMedication}>
+                <Plus className="h-3.5 w-3.5" />
+                Nova
+              </Button>
+            ) : null}
+          </div>
 
+          <div className="border-b border-border/70 bg-muted/20 px-2 py-2 sm:px-3">
+            <TabsList className="grid h-10 w-full grid-cols-3 rounded-xl bg-muted/60 p-1">
+              <TabsTrigger value="medicações" className="h-8 rounded-lg text-xs sm:text-sm">Medicações</TabsTrigger>
+              <TabsTrigger value="agenda" className="h-8 rounded-lg text-xs sm:text-sm">Agenda</TabsTrigger>
+              <TabsTrigger value="historico" className="h-8 rounded-lg text-xs sm:text-sm">Histórico</TabsTrigger>
+            </TabsList>
+          </div>
+
+        <TabsContent value="medicações" className="mt-0 space-y-0 p-0">
           {medicationsQuery.isLoading ? (
-            <div className="rounded-lg border border-dashed border-muted-foreground/40 p-6 text-sm text-muted-foreground">
+            <div className="px-4 py-10 text-center text-sm text-muted-foreground">
               Carregando medicações...
             </div>
           ) : medicationsQuery.error ? (
-            <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-6 text-sm text-destructive">
+            <div className="m-3 rounded-xl border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">
               {medicationsQuery.error instanceof Error
                 ? medicationsQuery.error.message
                 : "Erro ao carregar medicações."}
             </div>
           ) : (medicationsQuery.data?.length ?? 0) === 0 ? (
-            <div className="rounded-lg border border-dashed border-muted-foreground/40 p-6 text-sm text-muted-foreground">
-              Nenhuma medicação cadastrada para este paciente.
+            <div className="flex min-h-[180px] flex-col items-center justify-center px-4 py-10 text-center">
+              <p className="text-sm font-semibold text-foreground">Nenhuma medicação cadastrada</p>
+              <p className="mt-1 text-xs text-muted-foreground">Cadastre a primeira prescrição deste paciente.</p>
+              {canEdit ? (
+                <Button size="sm" className="mt-4 h-8 gap-1.5 rounded-lg" onClick={openCreateMedication}>
+                  <Plus className="h-3.5 w-3.5" />
+                  Nova medicação
+                </Button>
+              ) : null}
             </div>
           ) : (
-            <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden">
+            <div className="overflow-hidden">
               <Table>
                 <TableHeader className="bg-muted/50">
                   <TableRow>
@@ -795,8 +809,8 @@ export function ResidentMedicationSection({
           )}
         </TabsContent>
 
-        <TabsContent value="agenda" className="space-y-3">
-          <div className="rounded-xl border border-border bg-card shadow-sm p-4 space-y-4">
+        <TabsContent value="agenda" className="mt-0 space-y-0 p-3 sm:p-4">
+          <div className="space-y-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
               <div className="space-y-2">
                 <h4 className="text-sm font-semibold text-foreground">Agenda de doses</h4>
@@ -987,18 +1001,18 @@ export function ResidentMedicationSection({
           </div>
         </TabsContent>
 
-        <TabsContent value="historico">
-          <div className="rounded-xl border border-border bg-card shadow-sm p-4">
+        <TabsContent value="historico" className="mt-0 p-3 sm:p-4">
+          <div>
             <div className="mb-3 flex items-center justify-end">
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
-                className="gap-2"
+                className="h-8 gap-1.5 rounded-lg"
                 onClick={exportMedicationHistory}
                 disabled={(historyQuery.data?.length ?? 0) === 0}
               >
-                <Download className="h-4 w-4" />
+                <Download className="h-3.5 w-3.5" />
                 Exportar
               </Button>
             </div>
@@ -1052,6 +1066,7 @@ export function ResidentMedicationSection({
             )}
           </div>
         </TabsContent>
+        </div>
       </Tabs>
 
       <Dialog open={isMedicationDialogOpen} onOpenChange={setIsMedicationDialogOpen}>

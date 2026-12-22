@@ -1349,7 +1349,7 @@ export default function LandingPage() {
                   { icon: true, text: promoHeadline },
                   { icon: false, text: "Cancele quando quiser, sem fidelidade" },
                   { icon: false, text: "Menos planilha. Mais rotina no EasyCare." },
-                  { icon: false, text: "Comece 2026 com a operação organizada" },
+                  { icon: false, text: "Comece 2027 com a operação organizada" },
                 ].map((item) => (
                   <span key={`${loop}-${item.text}`} className="promo-marquee-item">
                     {item.icon ? <Gift className="h-4 w-4 shrink-0 text-emerald-700" /> : <span className="promo-marquee-dot" />}
