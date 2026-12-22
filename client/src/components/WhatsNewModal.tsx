@@ -1,44 +1,41 @@
 import { useEffect, useState } from "react";
+import { Link } from "wouter";
 import { Sparkles, X } from "lucide-react";
+import {
+  PATCH_NOTE_KIND_LABEL,
+  formatPatchNoteDate,
+  latestPatchNote,
+  patchNoteSeenKey,
+} from "@/lib/patch-notes";
 
-/** Campanha “EasyCare de cara nova” — ativa até sexta, 01/01/2027 (fim do dia BRT). */
-export const WHATS_NEW_KEY = "easycare.whatsnew.cara-nova-v2";
-export const WHATS_NEW_EXPIRES_AT = new Date("2027-01-02T02:59:59.000Z"); // 23:59 BRT de 01/01/2027
-
-function isCampaignActive(now = new Date()) {
-  return now.getTime() <= WHATS_NEW_EXPIRES_AT.getTime();
-}
-
-function wasDismissed() {
+function wasSeen(releaseId: string) {
   try {
-    return localStorage.getItem(WHATS_NEW_KEY) === "dismissed";
+    return localStorage.getItem(patchNoteSeenKey(releaseId)) === "seen";
   } catch {
     return false;
   }
 }
 
-function dismissCampaign() {
+function markSeen(releaseId: string) {
   try {
-    localStorage.setItem(WHATS_NEW_KEY, "dismissed");
-    const maxAge = Math.max(0, Math.floor((WHATS_NEW_EXPIRES_AT.getTime() - Date.now()) / 1000));
-    document.cookie = `easycare_whatsnew=dismissed; path=/; max-age=${maxAge}; SameSite=Lax`;
+    localStorage.setItem(patchNoteSeenKey(releaseId), "seen");
   } catch {
     // ignore
   }
 }
 
 export function WhatsNewModal() {
+  const release = latestPatchNote();
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
-    if (!isCampaignActive()) return;
-    if (wasDismissed()) return;
+    if (wasSeen(release.id)) return;
     const timer = window.setTimeout(() => setOpen(true), 450);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [release.id]);
 
   function handleClose() {
-    dismissCampaign();
+    markSeen(release.id);
     setOpen(false);
   }
 
@@ -57,13 +54,13 @@ export function WhatsNewModal() {
         role="dialog"
         aria-modal="true"
         aria-labelledby="whats-new-title"
-        className="relative z-[1] w-full max-w-lg overflow-hidden rounded-3xl border border-[#D8E7F5] bg-white shadow-[0_28px_80px_rgba(10,15,44,0.28)]"
+        className="relative z-[1] flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-3xl border border-border bg-card text-card-foreground shadow-[0_28px_80px_rgba(10,15,44,0.28)]"
       >
-        <div className="relative overflow-hidden bg-[linear-gradient(135deg,#EFF6FF_0%,#F8FBFF_45%,#FFFFFF_100%)] px-5 pb-2 pt-5 sm:px-7 sm:pt-6">
+        <div className="relative overflow-hidden border-b border-border/70 bg-muted/30 px-5 pb-2 pt-5 sm:px-7 sm:pt-6">
           <button
             type="button"
             onClick={handleClose}
-            className="absolute right-3 top-3 inline-flex h-9 w-9 items-center justify-center rounded-full text-slate-400 transition hover:bg-white hover:text-slate-700"
+            className="absolute right-3 top-3 inline-flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition hover:bg-background hover:text-foreground"
             aria-label="Fechar"
           >
             <X className="h-4 w-4" />
@@ -71,46 +68,55 @@ export function WhatsNewModal() {
 
           <div className="flex items-end gap-3 sm:gap-5">
             <div className="relative shrink-0">
-              <span className="whats-new-glow absolute left-1/2 top-[48%] h-36 w-28 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#1F6FEB]/28 blur-2xl" />
+              <span className="whats-new-glow absolute left-1/2 top-[48%] h-36 w-28 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary/25 blur-2xl" />
               <img
                 src="/brand/cadu-full-cut.png?v=1"
                 alt="Cadu"
-                className="relative z-[1] h-[188px] w-auto max-w-[118px] object-contain object-bottom drop-shadow-[0_14px_24px_rgba(10,30,70,0.22)] sm:h-[210px] sm:max-w-[132px]"
+                className="relative z-[1] h-[168px] w-auto max-w-[108px] object-contain object-bottom sm:h-[188px] sm:max-w-[120px]"
                 draggable={false}
               />
             </div>
             <div className="min-w-0 flex-1 pb-4 sm:pb-6">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#BFD8F6] bg-white/90 px-2.5 py-1 text-[11px] font-semibold text-[#0B5CAB]">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-2.5 py-1 text-[11px] font-semibold text-primary">
                 <Sparkles className="h-3.5 w-3.5" />
-                Novidade
+                Novidade · {formatPatchNoteDate(release.date)}
               </span>
-              <h2 id="whats-new-title" className="mt-2 text-2xl font-extrabold tracking-tight text-[#0A0F2C] sm:text-[1.7rem]">
-                EasyCare de cara nova
+              <h2 id="whats-new-title" className="mt-2 text-2xl font-extrabold tracking-tight text-foreground sm:text-[1.7rem]">
+                {release.title}
               </h2>
-              <p className="mt-1.5 text-sm leading-6 text-[#53657A]">
-                Oi! Sou o Cadu. A gente renovou o sistema pra ficar mais claro, rápido e fácil de usar no dia a dia.
+              <p className="mt-1.5 text-sm leading-6 text-muted-foreground">
+                Oi! Sou o Cadu. {release.summary}
               </p>
             </div>
           </div>
         </div>
 
-        <div className="space-y-3 px-5 py-4 sm:px-7 sm:py-5">
-          <ul className="space-y-2 text-sm leading-6 text-[#3F5168]">
-            <li className="rounded-2xl border border-[#E8EEF5] bg-[#F8FBFF] px-3.5 py-2.5">
-              Telas e fluxos mais organizados pra você achar tudo mais rápido.
-            </li>
-            <li className="rounded-2xl border border-[#E8EEF5] bg-[#F8FBFF] px-3.5 py-2.5">
-              Ajustes em Escalas, Farmácia, Prontuário, Financeiro e mais.
-            </li>
-            <li className="rounded-2xl border border-[#E8EEF5] bg-[#F8FBFF] px-3.5 py-2.5">
-              E eu fico por aqui no cantinho pra te ajudar no suporte quando precisar.
-            </li>
+        <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-5 py-4 sm:px-7">
+          <ul className="space-y-2">
+            {release.items.map((item) => (
+              <li
+                key={item.text}
+                className="rounded-2xl border border-border/70 bg-muted/30 px-3.5 py-2.5"
+              >
+                <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-primary">
+                  {PATCH_NOTE_KIND_LABEL[item.kind]}
+                </p>
+                <p className="mt-1 text-sm leading-6 text-foreground">{item.text}</p>
+              </li>
+            ))}
           </ul>
+        </div>
 
+        <div className="flex flex-col gap-2 border-t border-border/70 px-5 py-4 sm:flex-row sm:px-7">
+          <Link href="/novidades" onClick={handleClose} className="sm:flex-1">
+            <span className="inline-flex h-11 w-full items-center justify-center rounded-xl border border-border bg-background px-4 text-sm font-semibold text-foreground transition hover:bg-muted">
+              Ver todas as novidades
+            </span>
+          </Link>
           <button
             type="button"
             onClick={handleClose}
-            className="inline-flex h-11 w-full items-center justify-center rounded-xl bg-[#1F6FEB] px-4 text-sm font-semibold text-white transition hover:bg-[#0B5CAB]"
+            className="inline-flex h-11 items-center justify-center rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 sm:flex-1"
           >
             Show, Cadu! Entendi
           </button>

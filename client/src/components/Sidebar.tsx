@@ -21,6 +21,7 @@ import {
   Pill,
   Layers,
   ChevronRight,
+  Sparkles,
   type LucideIcon,
 } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -98,7 +99,10 @@ const superAdminItems: NavItem[] = [
   { href: "/admin", label: "Contas", icon: Building2 },
   { href: "/crm", label: "CRM (vagas)", icon: KanbanSquare },
   { href: "/audit", label: "Auditoria", icon: ClipboardList },
+  { href: "/novidades", label: "Novidades", icon: Sparkles },
 ];
+
+const newsItem: NavItem = { href: "/novidades", label: "Novidades", icon: Sparkles };
 
 type OnboardingStatus = {
   completed: number;
@@ -230,6 +234,16 @@ function NavContent({ onClose }: { onClose?: () => void }) {
                 />
               </div>
             ) : null}
+
+            <div className="space-y-0.5">
+              <p
+                className="px-2.5 pb-1.5 pt-1 text-[10px] font-semibold uppercase tracking-widest"
+                style={{ color: "rgba(255,255,255,0.28)" }}
+              >
+                Sistema
+              </p>
+              <NavLinkItem item={newsItem} active={isActive(newsItem.href)} onClose={onClose} />
+            </div>
 
             {visibleGroups.map((group) => (
               <div key={group.id} className="space-y-0.5">

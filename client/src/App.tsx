@@ -37,6 +37,7 @@ import PlanosServico from "@/pages/PlanosServico";
 import Processos from "@/pages/Processos";
 import Agenda from "@/pages/Agenda";
 import Notificacoes from "@/pages/Notificacoes";
+import Novidades from "@/pages/Novidades";
 import Profile from "@/pages/Profile";
 import FamilyPortalInvite from "@/pages/FamilyPortalInvite";
 import FamilyPortalLogin from "@/pages/FamilyPortalLogin";
@@ -179,6 +180,9 @@ function Router() {
       </Route>
       <Route path="/notificações">
         <PrivateRoute component={Notificacoes} />
+      </Route>
+      <Route path="/novidades">
+        <PrivateRoute component={Novidades} allowSuperAdmin />
       </Route>
       <Route path="/perfil">
         <PrivateRoute component={Profile} allowSuperAdmin />

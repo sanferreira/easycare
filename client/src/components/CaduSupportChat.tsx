@@ -6,6 +6,7 @@ import {
   hasCookieConsent,
 } from "@/components/CookieConsentBanner";
 import { cn } from "@/lib/utils";
+import { caduPatchNoteReply, isPatchNoteQuestion } from "@/lib/patch-notes";
 
 type CaduMessage = {
   id: number;
@@ -16,6 +17,36 @@ type CaduMessage = {
 
 const STORAGE_KEY = "easycare.cadu.sessionId";
 const MINIMIZED_KEY = "easycare.cadu.minimized";
+const LOCAL_PATCH_NOTES_KEY = "easycare.cadu.localPatchNotes";
+
+function readLocalPatchNotes(): CaduMessage[] {
+  try {
+    const raw = sessionStorage.getItem(LOCAL_PATCH_NOTES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as CaduMessage[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalPatchNotes(messages: CaduMessage[]) {
+  try {
+    sessionStorage.setItem(LOCAL_PATCH_NOTES_KEY, JSON.stringify(messages));
+  } catch {
+    // ignore
+  }
+}
+
+function mergeLocalPatchNotes(serverMessages: CaduMessage[]): CaduMessage[] {
+  const local = readLocalPatchNotes();
+  if (local.length === 0) return serverMessages;
+  const known = new Set(serverMessages.map((item) => `${item.role}:${item.content}:${item.createdAt}`));
+  const extras = local.filter((item) => !known.has(`${item.role}:${item.content}:${item.createdAt}`));
+  return [...serverMessages, ...extras].sort(
+    (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+  );
+}
 
 function caduApiBase(): string {
   // Sempre same-origin por padrão (proxy /api/cadu no EasyCare).
@@ -100,6 +131,7 @@ function formatMessageTime(value: string): string {
 }
 
 const QUICK_PROMPTS = [
+  "O que mudou no sistema?",
   "Como faço login?",
   "Como funciona o trial de 7 dias?",
   "Como criar um plantão nas Escalas?",
@@ -192,7 +224,7 @@ export function CaduSupportChat() {
             const data = (await response.json()) as { sessionId: string; messages: CaduMessage[] };
             if (data.sessionId) {
               setSessionId(data.sessionId);
-              setMessages(data.messages ?? []);
+              setMessages(mergeLocalPatchNotes(data.messages ?? []));
               return data.sessionId;
             }
           }
@@ -217,7 +249,7 @@ export function CaduSupportChat() {
     });
     localStorage.setItem(STORAGE_KEY, created.sessionId);
     setSessionId(created.sessionId);
-    setMessages(created.messages ?? []);
+    setMessages(mergeLocalPatchNotes(created.messages ?? []));
     return created.sessionId;
   }
 
@@ -226,6 +258,7 @@ export function CaduSupportChat() {
     setBusy(true);
     setMessages([]);
     setSessionId(null);
+    writeLocalPatchNotes([]);
     try {
       await ensureSession({ forceNew: true });
     } catch (err) {
@@ -272,6 +305,20 @@ export function CaduSupportChat() {
     setError(null);
     setText("");
     try {
+      if (isPatchNoteQuestion(content)) {
+        const now = new Date().toISOString();
+        const loggedIn = Boolean(document.querySelector(".easycare-authenticated"));
+        const userMessage: CaduMessage = { id: Date.now(), role: "user", content, createdAt: now };
+        const caduMessage: CaduMessage = {
+          id: Date.now() + 1,
+          role: "cadu",
+          content: caduPatchNoteReply(loggedIn),
+          createdAt: now,
+        };
+        writeLocalPatchNotes([...readLocalPatchNotes(), userMessage, caduMessage]);
+        setMessages((current) => [...current, userMessage, caduMessage]);
+        return;
+      }
       const id = await ensureSession();
       const optimistic: CaduMessage = {
         id: Date.now(),
@@ -287,7 +334,7 @@ export function CaduSupportChat() {
       });
       setMessages((current) => {
         const withoutOptimistic = current.filter((item) => item.id !== optimistic.id);
-        return [...withoutOptimistic, ...(data.messages ?? [])];
+        return mergeLocalPatchNotes([...withoutOptimistic, ...(data.messages ?? [])]);
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Falha ao enviar.");
