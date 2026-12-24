@@ -7,6 +7,11 @@ import {
   latestPatchNote,
   patchNoteSeenKey,
 } from "@/lib/patch-notes";
+import {
+  CHRISTMAS_CLOSED_EVENT,
+  caduFullSrc,
+  christmasGreetingPending,
+} from "@/lib/christmas";
 
 function wasSeen(releaseId: string) {
   try {
@@ -30,8 +35,18 @@ export function WhatsNewModal() {
 
   useEffect(() => {
     if (wasSeen(release.id)) return;
-    const timer = window.setTimeout(() => setOpen(true), 450);
-    return () => window.clearTimeout(timer);
+
+    const openIfReady = () => {
+      if (christmasGreetingPending()) return;
+      setOpen(true);
+    };
+
+    const timer = window.setTimeout(openIfReady, 450);
+    window.addEventListener(CHRISTMAS_CLOSED_EVENT, openIfReady);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener(CHRISTMAS_CLOSED_EVENT, openIfReady);
+    };
   }, [release.id]);
 
   function handleClose() {
@@ -70,9 +85,9 @@ export function WhatsNewModal() {
             <div className="relative shrink-0">
               <span className="whats-new-glow absolute left-1/2 top-[48%] h-36 w-28 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary/25 blur-2xl" />
               <img
-                src="/brand/cadu-full-cut.png?v=1"
+                src={caduFullSrc()}
                 alt="Cadu"
-                className="relative z-[1] h-[168px] w-auto max-w-[108px] object-contain object-bottom sm:h-[188px] sm:max-w-[120px]"
+                className="relative z-[1] h-[168px] w-auto max-w-[124px] object-contain object-bottom sm:h-[188px] sm:max-w-[140px]"
                 draggable={false}
               />
             </div>

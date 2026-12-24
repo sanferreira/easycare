@@ -6,6 +6,7 @@ import { Sidebar } from "@/components/Sidebar";
 import { NotificationCenter } from "@/components/NotificationCenter";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { WhatsNewModal } from "@/components/WhatsNewModal";
+import { ChristmasGreetingModal } from "@/components/ChristmasGreetingModal";
 import { useAuth } from "@/hooks/use-auth";
 import { buildSupportWhatsappUrl, supportWhatsappDisplay } from "@/lib/contact";
 
@@ -87,6 +88,7 @@ export function AppShell({ children }: AppShellProps) {
 
   return (
     <div className="easycare-authenticated min-h-screen bg-[var(--app-canvas)] md:flex">
+      <ChristmasGreetingModal />
       <WhatsNewModal />
       <Sidebar />
       <main className="flex min-h-screen min-w-0 flex-1 flex-col md:pl-64">

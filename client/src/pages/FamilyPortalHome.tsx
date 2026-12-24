@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { digitsOnly, maskPhoneBR } from "@/lib/masks";
+import { ChristmasWish } from "@/components/ChristmasWish";
 
 type FamilySession = {
   id: number;
@@ -234,6 +235,7 @@ export default function FamilyPortalHome() {
       </header>
 
       <main className="relative z-10 mx-auto max-w-6xl space-y-4 px-4 py-6 sm:px-6 sm:py-8">
+        <ChristmasWish tone="dark" />
         <section className="grid gap-4 lg:grid-cols-[minmax(0,1.05fr)_minmax(320px,0.95fr)]">
           {loadingResident ? (
             <div className={`${portalCardClass} h-56 animate-pulse`} />

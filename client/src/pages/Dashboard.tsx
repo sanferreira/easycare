@@ -1,5 +1,6 @@
 import { useStats } from "@/hooks/use-stats";
 import { useAuth } from "@/hooks/use-auth";
+import { isChristmasSeason } from "@/lib/christmas";
 import { useResidents } from "@/hooks/use-residents";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -506,6 +507,11 @@ export default function Dashboard() {
                 ? `Visão geral de ${user.organizationName}`
                 : "Visão geral da operação de hoje"}
             </p>
+            {isChristmasSeason() ? (
+              <p className="max-w-xl text-sm font-medium text-foreground">
+                Feliz Natal! O Cadu deseja paz, saúde e coisas boas para você e para todos que vocês cuidam.
+              </p>
+            ) : null}
           </div>
 
           <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">

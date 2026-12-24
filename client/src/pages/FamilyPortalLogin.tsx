@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { Eye, EyeOff, ArrowRight, ShieldCheck, LockKeyhole, CheckCircle2 } from "lucide-react";
 import { maskCnpj } from "@/lib/masks";
+import { ChristmasWish } from "@/components/ChristmasWish";
 
 const inputClassName =
   "h-11 rounded-md border-[#C7D6E6] bg-white px-3.5 text-[15px] text-[#05203C] placeholder:text-[#93A3B7] focus-visible:border-[#0B5CAB] focus-visible:ring-4 focus-visible:ring-[#0B5CAB]/12 focus-visible:ring-offset-0";
@@ -110,6 +111,7 @@ export default function FamilyPortalLogin() {
                   <div className="mb-5 inline-flex h-11 w-11 items-center justify-center rounded-md border border-[#CBE4FA] bg-[#F0F8FF] text-[#0B5CAB] shadow-[0_8px_22px_rgba(11,92,171,0.08)]">
                     <LockKeyhole className="h-5 w-5" />
                   </div>
+                  <ChristmasWish />
                   <h2 className="text-2xl font-extrabold tracking-normal text-[#25314B]">
                     Entrar no Portal da Família
                   </h2>

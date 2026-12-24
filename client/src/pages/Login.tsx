@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { useAuth } from "@/hooks/use-auth";
 import { buildSupportWhatsappUrl } from "@/lib/contact";
 import { maskCnpj } from "@/lib/masks";
+import { ChristmasWish } from "@/components/ChristmasWish";
 
 const loginSchema = z.object({
   organizationCnpj: z.string().optional(),
@@ -115,6 +116,7 @@ export default function Login() {
                 {/* <div className="mb-5 inline-flex h-11 w-11 items-center justify-center rounded-md border border-[#CBE4FA] bg-[#F0F8FF] text-[#0B5CAB] shadow-[0_8px_22px_rgba(11,92,171,0.08)]">
                   <LockKeyhole className="h-5 w-5" />
                 </div> */}
+                <ChristmasWish />
                 <h1 className="text-2xl font-extrabold tracking-normal text-[#25314B] sm:text-3xl">
                   Entre no EasyCare
                 </h1>

@@ -7,6 +7,7 @@ import {
 } from "@/components/CookieConsentBanner";
 import { cn } from "@/lib/utils";
 import { caduPatchNoteReply, isPatchNoteQuestion } from "@/lib/patch-notes";
+import { caduAvatarSrc, caduPeekSrc, isChristmasSeason } from "@/lib/christmas";
 
 type CaduMessage = {
   id: number;
@@ -360,13 +361,15 @@ export function CaduSupportChat() {
           <div className="relative flex items-start justify-between gap-3">
             <div className="flex items-center gap-3">
               <img
-                src="/brand/cadu-avatar-circle.png"
+                src={caduAvatarSrc()}
                 alt="Cadu"
                 className="h-11 w-11 rounded-full border-2 border-white/30 object-cover shadow-lg"
               />
               <div>
                 <p className="text-sm font-semibold leading-tight">Cadu</p>
-                <p className="text-[11px] text-white/75">Suporte EasyCare</p>
+                <p className="text-[11px] text-white/75">
+                  {isChristmasSeason() ? "Feliz Natal! Suporte EasyCare" : "Suporte EasyCare"}
+                </p>
               </div>
             </div>
             <button
@@ -526,7 +529,7 @@ export function CaduSupportChat() {
             title="Mostrar Cadu"
           >
             <img
-              src="/brand/cadu-avatar-circle.png"
+              src={caduAvatarSrc()}
               alt=""
               className="h-6 w-6 rounded-full object-cover"
               draggable={false}
@@ -563,12 +566,12 @@ export function CaduSupportChat() {
               onClick={() => void handleOpen()}
               className="cadu-peek-launcher pointer-events-auto origin-bottom-right"
               aria-label="Abrir suporte Cadu"
-              title="Oi! Sou o Cadu"
+              title={isChristmasSeason() ? "Feliz Natal! Sou o Cadu" : "Oi! Sou o Cadu"}
             >
               <span className="cadu-peek-bob relative block">
                 <span className="cadu-peek-glow" aria-hidden />
                 <img
-                  src="/brand/cadu-peek.png?v=rembg1"
+                  src={caduPeekSrc()}
                   alt="Cadu"
                   className="cadu-peek-img relative z-[1] h-[96px] w-auto max-w-[84px] object-contain object-top sm:h-[112px] sm:max-w-[96px]"
                   draggable={false}
